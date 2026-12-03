@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b7f27c071ee39a146bac4a2e4fb79f2d, type: 3}
+  m_Name: WP_FlameSlayer
+  m_EditorClassIdentifier: 
+  itemId: wp_flame_slayer
+  itemName: Flame Slayer
+  slot: 0
+  rarity: 3
+  itemSprite: {fileID: 21300000, guid: 0669a727285fd7a41b589fc6f053ef48, type: 3}
+  trailColor: {r: 1, g: 0.35, b: 0.05, a: 0.9}
+  slashVfxPrefab: {fileID: 0}
+  equipAtkBonus:
+    mantissa: 1.2
+    exponent: 2
+  equipHpBonus:
+    mantissa: 5
+    exponent: 1
+  equipCritRateBonus: 0.1
+  rageGainBonus: 0
+  aoeRadiusBonus: 0
+  bossDamageBonus: 0.4
+  damageReduction: 0
+  lifeSteal: 0.03
+  ownAtkBonus:
+    mantissa: 2
+    exponent: 1
+  ownHpBonus:
+    mantissa: 1
+    exponent: 1

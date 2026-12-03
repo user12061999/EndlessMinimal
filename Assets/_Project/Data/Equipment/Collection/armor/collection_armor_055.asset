@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b7f27c071ee39a146bac4a2e4fb79f2d, type: 3}
+  m_Name: collection_armor_055
+  m_EditorClassIdentifier: 
+  itemId: collection_armor_055
+  itemName: 029 Gold
+  slot: 2
+  rarity: 3
+  itemSprite: {fileID: 21300000, guid: f3af692761ecce44ebccaf3abc4cc51e, type: 3}
+  categoryName: Chest
+  visualRootPath: Body/Chest
+  visualParts:
+  - rendererPath: Body/Chest
+    sprite: {fileID: 21300000, guid: f3af692761ecce44ebccaf3abc4cc51e, type: 3}
+  trailColor: {r: 1, g: 0.68, b: 0.2, a: 1}
+  slashVfxPrefab: {fileID: 0}
+  equipAtkBonus:
+    mantissa: 6.5
+    exponent: 0
+  equipHpBonus:
+    mantissa: 1.625
+    exponent: 2
+  equipCritRateBonus: 0.024999999
+  rageGainBonus: 0
+  aoeRadiusBonus: 0
+  bossDamageBonus: 0
+  damageReduction: 0
+  lifeSteal: 0
+  ownAtkBonus:
+    mantissa: 4
+    exponent: 0
+  ownHpBonus:
+    mantissa: 2
+    exponent: 1

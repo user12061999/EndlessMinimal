@@ -1,0 +1,426 @@
+using System;
+using UnityEngine;
+using BerserkIdle.Core;
+using BerserkIdle.Animation;
+
+namespace BerserkIdle.Combat
+{
+    public enum EliteAffix { None, Armored, Frenzied, Regenerating }
+
+    /// <summary>
+    /// Ultra-optimized mob controller designed for 100+ instances at 60 FPS.
+    /// Does NOT have its own Update() loop - updated centrally by EnemyManager.
+    /// Uses MaterialPropertyBlock for zero-alloc hit flash and integrates with PoolManager.
+    /// </summary>
+    [RequireComponent(typeof(SpriteRenderer))]
+    [RequireComponent(typeof(BoxCollider2D))]
+    [RequireComponent(typeof(SimpleSpriteAnimator))]
+    public class EnemyController : MonoBehaviour, IPoolable
+    {
+        [Header("Stats")]
+        [SerializeField] private BigDouble _maxHp = 100;
+        [SerializeField] private BigDouble _currentHp = 100;
+        [SerializeField] private BigDouble _atk = 10;
+        [SerializeField] private float _moveSpeed = 1.2f;
+        [SerializeField] private float _attackRange = 0.8f;
+        [SerializeField] private float _attackInterval = 1.2f;
+
+        [Header("Mob Progression")]
+        [SerializeField, Min(1)] private int _unlockStage = 1;
+        [SerializeField, Min(0.1f)] private float _mobHealthMultiplier = 1f;
+        [SerializeField, Min(0.1f)] private float _mobAttackMultiplier = 1f;
+        [SerializeField, Min(0.1f)] private float _mobSpeedMultiplier = 1f;
+        [SerializeField, Min(0.1f)] private float _mobGoldMultiplier = 1f;
+        public int UnlockStage => Mathf.Max(1, _unlockStage);
+        public float MobHealthMultiplier => Mathf.Max(0.1f, _mobHealthMultiplier);
+        public float MobAttackMultiplier => Mathf.Max(0.1f, _mobAttackMultiplier);
+        public float MobSpeedMultiplier => Mathf.Max(0.1f, _mobSpeedMultiplier);
+        public float MobGoldMultiplier => Mathf.Max(0.1f, _mobGoldMultiplier);
+
+        [Header("Visual & Flash")]
+        [SerializeField] private SpriteRenderer _spriteRenderer;
+        [SerializeField] private SimpleSpriteAnimator _animator;
+        [SerializeField] private Collider2D _collider;
+        [SerializeField, Min(0.1f)] private float _visualScale = 1.65f;
+        [SerializeField, Min(0.1f)] private float _bossVisualScale = 1.65f;
+
+        private static readonly int FlashAmountProp = Shader.PropertyToID("_FlashAmount");
+        private MaterialPropertyBlock _propBlock;
+        private float _flashTimer = 0f;
+        private const float FlashDuration = 0.05f;
+
+        private float _attackCooldown = 0f;
+        private bool _isDead = false;
+        private float _deathTimer = 0f;
+        private Vector3 _deathVelocity;
+        private float _stunTimer;
+        private Vector3 _spawnScale;
+        private Color _spawnColor;
+        private EliteAffix _eliteAffix;
+        private float _vulnerabilityTimer;
+        private float _vulnerabilityBonus;
+        private bool _bossAbilityEnabled;
+        private float _heavyAttackCooldown;
+        private float _windupTimer;
+        private Vector2 _heavyAttackCenter;
+        private EnemyIntentView _intentView;
+        public const float HeavyAttackRadius = 2.8f;
+        public const float HeavyAttackDamageMultiplier = 2.4f;
+        public bool IsBoss { get; private set; }
+        public bool IsEnraged { get; private set; }
+        public EliteAffix Affix => _eliteAffix;
+        public bool IsElite => !IsBoss && _eliteAffix != EliteAffix.None;
+        public bool BossAbilityEnabled => IsBoss && _bossAbilityEnabled;
+        public bool IsWindingUp => BossAbilityEnabled && _windupTimer > 0f && !_isDead;
+        public float WindupRemaining => _windupTimer;
+        public float WindupDuration => IsEnraged ? 1.1f : 1.6f;
+        public Vector2 HeavyAttackCenter => _heavyAttackCenter;
+        public int InterruptCount { get; private set; }
+        public int HeavyAttacksExecuted { get; private set; }
+        public float VulnerabilityRemaining => _vulnerabilityTimer;
+        public float VulnerabilityBonus => _vulnerabilityTimer > 0f ? _vulnerabilityBonus : 0f;
+        public float DamageTakenMultiplier => (IsElite && _eliteAffix == EliteAffix.Armored ? 0.65f : 1f)
+            * (1f + VulnerabilityBonus);
+        public float GoldRewardMultiplier => MobGoldMultiplier * (IsElite ? 4f : 1f);
+        public int DiamondReward => IsElite ? 2 : 0;
+        public string AffixName => _eliteAffix == EliteAffix.Armored ? "THIẾT GIÁP"
+            : _eliteAffix == EliteAffix.Frenzied ? "CUỒNG BẠO"
+            : _eliteAffix == EliteAffix.Regenerating ? "TÁI SINH" : "";
+        public string AffixDescription => _eliteAffix == EliteAffix.Armored ? "Giảm 35% sát thương nhận vào"
+            : _eliteAffix == EliteAffix.Frenzied ? "Di chuyển và tấn công nhanh hơn"
+            : _eliteAffix == EliteAffix.Regenerating ? "Hồi máu; dùng suy yếu hoặc choáng để chặn" : "";
+
+        public void SetBoss(bool boss)
+        {
+            IsBoss = boss;
+            if (boss) _eliteAffix = EliteAffix.None;
+            else _bossAbilityEnabled = false;
+            _windupTimer = 0f;
+            _heavyAttackCenter = transform.position;
+            if (_spawnScale != Vector3.zero)
+                transform.localScale = Vector3.one * (boss ? _bossVisualScale : _visualScale * (IsElite ? 1.15f : 1f));
+        }
+
+        public void Stun(float duration)
+        {
+            if (_isDead || duration <= 0f) return;
+            if (IsWindingUp)
+            {
+                _windupTimer = 0f;
+                _heavyAttackCooldown = IsEnraged ? 5.5f : 7f;
+                InterruptCount++;
+                Expose(0.35f, 3f);
+                _animator.Play("Walk", true);
+            }
+            _stunTimer = Mathf.Max(_stunTimer, duration * (IsBoss ? 0.35f : 1f));
+        }
+
+        public void Expose(float bonus, float duration)
+        {
+            if (_isDead || bonus <= 0f || duration <= 0f) return;
+            // A weaker finisher cannot extend the stronger interrupt debuff indefinitely.
+            if (_vulnerabilityTimer > 0f && bonus < _vulnerabilityBonus) return;
+            _vulnerabilityBonus = Mathf.Clamp(bonus, 0f, 1f);
+            _vulnerabilityTimer = Mathf.Max(_vulnerabilityTimer, duration);
+        }
+
+        public void SetEliteAffix(EliteAffix affix)
+        {
+            EnsureInitialized();
+            _eliteAffix = !IsBoss && affix >= EliteAffix.None && affix <= EliteAffix.Regenerating ? affix : EliteAffix.None;
+            transform.localScale = Vector3.one * (IsBoss ? _bossVisualScale : _visualScale * (IsElite ? 1.15f : 1f));
+            _spriteRenderer.color = _spawnColor;
+            if (IsElite) EnsureIntentView();
+        }
+
+        public void ConfigureBossAbility(int stage)
+        {
+            _bossAbilityEnabled = IsBoss && stage >= 2;
+            _heavyAttackCooldown = 4f;
+            _windupTimer = 0f;
+            _heavyAttackCenter = transform.position;
+            InterruptCount = HeavyAttacksExecuted = 0;
+            if (_bossAbilityEnabled) EnsureIntentView();
+        }
+
+        private void EnsureIntentView()
+        {
+            if (Application.isPlaying && _intentView == null)
+                _intentView = GetComponent<EnemyIntentView>() ?? gameObject.AddComponent<EnemyIntentView>();
+        }
+
+        public bool IsDead => _isDead;
+        public BigDouble CurrentHp => _currentHp;
+        public BigDouble MaxHp => _maxHp;
+        public BigDouble Atk => _atk;
+        public Vector2 Position => transform.position;
+
+        public event Action<EnemyController, BigDouble, bool> OnDamaged; // enemy, damage, isCrit
+        public event Action<EnemyController> OnDeath;
+
+        private void Awake()
+        {
+            EnsureInitialized();
+        }
+
+        private void EnsureInitialized()
+        {
+            if (_spriteRenderer == null) _spriteRenderer = GetComponent<SpriteRenderer>();
+            if (_animator == null) _animator = GetComponent<SimpleSpriteAnimator>();
+            if (_collider == null) _collider = GetComponent<Collider2D>();
+            if (_propBlock == null) _propBlock = new MaterialPropertyBlock();
+            if (_spawnScale == Vector3.zero)
+            {
+                _spawnScale = Vector3.one * _visualScale;
+                transform.localScale = _spawnScale;
+                _spawnColor = _spriteRenderer != null ? _spriteRenderer.color : Color.white;
+            }
+        }
+
+        public void InitializeStats(BigDouble hp, BigDouble atk, float speed = 1.2f)
+        {
+            _maxHp = hp;
+            _currentHp = hp;
+            _atk = atk;
+            _moveSpeed = speed;
+            _isDead = false;
+            IsEnraged = false;
+            _stunTimer = _vulnerabilityTimer = _vulnerabilityBonus = 0f;
+            _attackCooldown = _attackInterval;
+        }
+
+        /// <summary>
+        /// Centralized update called once per frame from EnemyManager.
+        /// </summary>
+        public void CentralizedUpdate(float deltaTime, Vector2 heroPos)
+        {
+            deltaTime = Mathf.Max(0f, deltaTime);
+            if (!_isDead) transform.position = BattleLane.Position(transform.position.x, transform.position.z);
+            _vulnerabilityTimer = Mathf.Max(0f, _vulnerabilityTimer - deltaTime);
+            if (_intentView != null) _intentView.Refresh(this, heroPos);
+            // Flash timer update
+            if (_flashTimer > 0f)
+            {
+                _flashTimer -= deltaTime;
+                if (_flashTimer <= 0f)
+                {
+                    SetFlash(0f);
+                }
+            }
+
+            // Death animation handling
+            if (_isDead)
+            {
+                _animator.ManualUpdate(deltaTime);
+                if (_deathVelocity.sqrMagnitude > 0.01f)
+                {
+                    transform.position += _deathVelocity * deltaTime;
+                    _deathVelocity = Vector3.MoveTowards(_deathVelocity, Vector3.zero, deltaTime * 5f);
+                }
+
+                _deathTimer += deltaTime;
+                if (_deathTimer >= 0.7f) // Allow death animation/knockback to finish
+                {
+                    PoolManager.Instance.Despawn(gameObject);
+                }
+                return;
+            }
+
+            // Alive: tick animation
+            _animator.ManualUpdate(deltaTime);
+            if (_stunTimer > 0f)
+            {
+                _stunTimer -= deltaTime;
+                return;
+            }
+            var hero = EnemyManager.Instance.Hero;
+            if (hero == null || hero.IsDead) return;
+            if (IsElite && _eliteAffix == EliteAffix.Regenerating && _vulnerabilityTimer <= 0f)
+                _currentHp = BigDouble.Min(_maxHp, _currentHp + _maxHp * (0.04f * deltaTime));
+            if (TickHeavyAttack(deltaTime, hero)) return;
+
+            Vector2 myPos = transform.position;
+            Vector2 toHero = new Vector2(heroPos.x - myPos.x, 0f);
+            float distToHero = toHero.magnitude;
+            float attackRange = Mathf.Max(BattleLane.MeleeDistance, _attackRange);
+
+            // Flip sprite to face Hero
+            if (toHero.x != 0)
+            {
+                _spriteRenderer.flipX = toHero.x < 0;
+            }
+
+            // Movement & Combat
+            if (distToHero > attackRange)
+            {
+                // Move towards Hero
+                Vector2 dir = toHero.normalized;
+                float speed = _moveSpeed * (IsEnraged ? 1.25f : 1f) * (IsElite && _eliteAffix == EliteAffix.Frenzied ? 1.3f : 1f);
+                transform.position = BattleLane.Position(myPos.x + dir.x * Mathf.Min(distToHero - attackRange, speed * deltaTime));
+                if (!_animator.IsPlaying || _animator.CurrentClipName != "Walk")
+                {
+                    _animator.Play("Walk");
+                }
+            }
+            else
+            {
+                // In range: attack
+                _attackCooldown -= deltaTime;
+                if (_attackCooldown <= 0f)
+                {
+                    _attackCooldown = _attackInterval / ((IsEnraged ? 1.5f : 1f)
+                        * (IsElite && _eliteAffix == EliteAffix.Frenzied ? 1.35f : 1f));
+                    _animator.Play("Attack", true);
+                    hero.TakeDamage(_atk);
+                }
+            }
+        }
+
+        private bool TickHeavyAttack(float dt, HeroController hero)
+        {
+            if (!BossAbilityEnabled) return false;
+            if (_windupTimer > 0f)
+            {
+                _windupTimer = Mathf.Max(0f, _windupTimer - dt);
+                if (_windupTimer == 0f)
+                {
+                    HeavyAttacksExecuted++;
+                    _heavyAttackCooldown = IsEnraged ? 5.5f : 7f;
+                    _attackCooldown = _attackInterval;
+                    _animator.Play("Attack", true);
+                    PlayHeavyAttackImpact();
+                    if (((Vector2)hero.transform.position - _heavyAttackCenter).sqrMagnitude <= HeavyAttackRadius * HeavyAttackRadius)
+                        hero.TakeDamage(_atk * HeavyAttackDamageMultiplier);
+                }
+                return true;
+            }
+            _heavyAttackCooldown = Mathf.Max(0f, _heavyAttackCooldown - dt);
+            if (_heavyAttackCooldown > 0f || (hero.transform.position - transform.position).sqrMagnitude > HeavyAttackRadius * HeavyAttackRadius)
+                return false;
+            // Lock the player's position when the warning appears so a quick dodge is possible.
+            _heavyAttackCenter = hero.transform.position;
+            _windupTimer = WindupDuration;
+            // The baked Idle strip has transparent frames. Hold a visible attack pose instead.
+            _animator.Play("Attack", true);
+            _animator.ManualUpdate(0.4f);
+            _animator.Pause();
+            return true;
+        }
+
+        private void PlayHeavyAttackImpact()
+        {
+            var skills = BerserkIdle.Skills.SkillManager.Instance;
+            var visuals = skills != null ? skills.GetComponent<BerserkIdle.Skills.SkillVisuals>() : null;
+            if (visuals != null) visuals.PlayBossImpact(_heavyAttackCenter, HeavyAttackRadius);
+
+            var cameraShake = CameraShake.Instance;
+            if (cameraShake != null) cameraShake.Shake(0.16f, 0.09f);
+        }
+
+        /// <summary>
+        /// Applies damage, triggers flash white, knockback, and handles death.
+        /// </summary>
+        public void TakeDamage(BigDouble damage, bool isCrit, Vector2 hitDirection)
+        {
+            EnsureInitialized();
+            if (_isDead || damage <= 0) return;
+
+            damage *= DamageTakenMultiplier;
+            _currentHp -= damage;
+            if (IsBoss && !IsEnraged && _currentHp > 0 && _currentHp <= _maxHp * 0.35)
+            {
+                IsEnraged = true;
+                _attackCooldown = Mathf.Min(_attackCooldown, _attackInterval / 1.5f);
+                _spriteRenderer.color = Color.Lerp(_spawnColor, new Color(1f, 0.3f, 0.2f), 0.5f);
+            }
+            TriggerFlash();
+            OnDamaged?.Invoke(this, damage, isCrit);
+
+            if (_currentHp <= BigDouble.Zero)
+            {
+                Die(hitDirection);
+            }
+            else
+            {
+                // Knockback slightly on hit
+                if (!IsWindingUp)
+                    transform.position = BattleLane.Position(transform.position.x + Mathf.Sign(hitDirection.x)
+                        * (Mathf.Abs(hitDirection.x) > 0.001f ? 1f : 0f) * (isCrit ? 0.25f : 0.12f) * (IsBoss ? 0.2f : 1f));
+            }
+        }
+
+        private void TriggerFlash()
+        {
+            _flashTimer = FlashDuration;
+            SetFlash(1f);
+        }
+
+        private void SetFlash(float amount)
+        {
+            if (_spriteRenderer != null)
+            {
+                _spriteRenderer.GetPropertyBlock(_propBlock);
+                _propBlock.SetFloat(FlashAmountProp, amount);
+                _spriteRenderer.SetPropertyBlock(_propBlock);
+            }
+        }
+
+        private void Die(Vector2 hitDirection)
+        {
+            _isDead = true;
+            _windupTimer = 0f;
+            if (_intentView != null) _intentView.Hide();
+            _currentHp = BigDouble.Zero;
+            _deathTimer = 0f;
+
+            if (_collider != null) _collider.enabled = false;
+
+            // Fling upwards & in hit direction
+            Vector2 flingDir = (hitDirection.normalized + Vector2.up * 1.5f).normalized;
+            _deathVelocity = (Vector3)(flingDir * 2.5f);
+
+            _animator.Play("Dead1", true);
+            OnDeath?.Invoke(this);
+        }
+
+        #region IPoolable
+
+        public void OnSpawn()
+        {
+            EnsureInitialized();
+            IsBoss = false;
+            IsEnraged = false;
+            _eliteAffix = EliteAffix.None;
+            _bossAbilityEnabled = false;
+            _windupTimer = _heavyAttackCooldown = _vulnerabilityTimer = _vulnerabilityBonus = 0f;
+            _heavyAttackCenter = transform.position;
+            InterruptCount = HeavyAttacksExecuted = 0;
+            if (_intentView != null) _intentView.Hide();
+            _stunTimer = 0f;
+            _attackCooldown = _attackInterval;
+            transform.localScale = Vector3.one * (IsBoss ? _bossVisualScale : _visualScale);
+            _spriteRenderer.color = _spawnColor;
+            _isDead = false;
+            _currentHp = _maxHp;
+            _flashTimer = 0f;
+            _deathTimer = 0f;
+            _deathVelocity = Vector3.zero;
+            SetFlash(0f);
+            if (_collider != null) _collider.enabled = true;
+            if (_animator != null)
+            {
+                _animator.Play("Walk", true);
+            }
+        }
+
+        public void OnDespawn()
+        {
+            _isDead = true;
+            _windupTimer = _vulnerabilityTimer = 0f;
+            if (_intentView != null) _intentView.Hide();
+            SetFlash(0f);
+        }
+
+        #endregion
+    }
+}

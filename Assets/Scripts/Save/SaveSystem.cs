@@ -1,0 +1,275 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using UnityEngine;
+using BerserkIdle.Core;
+using BerserkIdle.Stats;
+
+namespace BerserkIdle.Save
+{
+    [Serializable]
+    public class OwnedItemSaveEntry
+    {
+        public string itemId;
+        public int count;
+    }
+
+    [Serializable]
+    public class GameSaveData
+    {
+        public string lastSaveTimeUtc;
+        public double goldMantissa;
+        public long goldExponent;
+        public int diamonds;
+        public int atkLevel;
+        public int hpLevel;
+        public int critRateLevel;
+        public int critDmgLevel;
+        public int combatStance;
+        public int currentStage = 1;
+        public int waveKills;
+        public bool farmMode;
+        public List<string> equippedItemIds = new List<string>();
+        public List<OwnedItemSaveEntry> ownedItems = new List<OwnedItemSaveEntry>();
+    }
+
+    /// <summary>
+    /// Local JSON Save/Load system with Offline/AFK reward calculation based on DateTime.UtcNow.
+    /// Supports Auto-saving on pause and periodic intervals.
+    /// </summary>
+    public class SaveSystem : MonoBehaviour
+    {
+        private static SaveSystem _instance;
+        public static SaveSystem Instance
+        {
+            get
+            {
+                if (_instance == null)
+                {
+                    _instance = FindObjectOfType<SaveSystem>();
+                    if (_instance == null)
+                    {
+                        var go = new GameObject("[SaveSystem]");
+                        _instance = go.AddComponent<SaveSystem>();
+                    }
+                }
+                return _instance;
+            }
+        }
+
+        [Header("Config")]
+        [SerializeField] private string _saveFileName = "berserk_save.json";
+        [SerializeField] private float _autoSaveInterval = 30f;
+        [SerializeField] private float _maxAfkHours = 12f;
+        [SerializeField] private float _baseGoldPerSec = 1.5f;
+
+        private string SaveFilePath => Path.Combine(Application.persistentDataPath, _saveFileName);
+        private string BackupFilePath => SaveFilePath + ".bak";
+        private string TemporarySaveFilePath => SaveFilePath + ".tmp";
+        private float _autoSaveTimer = 0f;
+        private bool _preserveBackupOnNextSave;
+
+        public event Action<TimeSpan, BigDouble> OnOfflineRewardGranted; // duration, gold
+        public event Action OnSaveCompleted;
+        public TimeSpan PendingOfflineDuration { get; private set; }
+        public BigDouble PendingOfflineGold { get; private set; }
+
+        public void AcknowledgeOfflineReward()
+        {
+            PendingOfflineDuration = TimeSpan.Zero;
+            PendingOfflineGold = BigDouble.Zero;
+        }
+
+        private void Awake()
+        {
+            if (_instance == null) _instance = this;
+            else if (_instance != this) Destroy(gameObject);
+        }
+
+        private void Start()
+        {
+            LoadGame();
+        }
+
+        private void Update()
+        {
+            _autoSaveTimer += Time.deltaTime;
+            if (_autoSaveTimer >= _autoSaveInterval)
+            {
+                _autoSaveTimer = 0f;
+                SaveGame();
+            }
+        }
+
+        private void OnApplicationPause(bool pauseStatus)
+        {
+            if (pauseStatus)
+            {
+                SaveGame();
+            }
+        }
+
+        private void OnApplicationQuit()
+        {
+            SaveGame();
+        }
+
+        public void SaveGame()
+        {
+            var statMgr = StatManager.Instance;
+            if (statMgr == null) return;
+
+            var data = new GameSaveData
+            {
+                lastSaveTimeUtc = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture),
+                goldMantissa = statMgr.Gold.Mantissa,
+                goldExponent = statMgr.Gold.Exponent,
+                diamonds = statMgr.Diamonds,
+                atkLevel = statMgr.AtkLevel,
+                hpLevel = statMgr.HpLevel,
+                critRateLevel = statMgr.CritRateLevel,
+                critDmgLevel = statMgr.CritDmgLevel,
+                combatStance = (int)statMgr.SelectedStance,
+                currentStage = BerserkIdle.Combat.StageManager.Instance != null ? BerserkIdle.Combat.StageManager.Instance.CurrentStage : 1,
+                waveKills = BerserkIdle.Combat.StageManager.Instance != null ? BerserkIdle.Combat.StageManager.Instance.KillsInCurrentWave : 0,
+                farmMode = BerserkIdle.Combat.StageManager.Instance != null && !BerserkIdle.Combat.StageManager.Instance.AutoChallengeBoss
+            };
+
+            foreach (var kvp in statMgr.EquippedItems)
+            {
+                if (kvp.Value != null)
+                {
+                    data.equippedItemIds.Add(kvp.Value.itemId);
+                }
+            }
+
+            foreach (var kvp in statMgr.OwnedItems)
+            {
+                data.ownedItems.Add(new OwnedItemSaveEntry { itemId = kvp.Key, count = kvp.Value });
+            }
+
+            string json = JsonUtility.ToJson(data, true);
+            string temporary = TemporarySaveFilePath;
+            using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+            using (var writer = new StreamWriter(stream))
+            {
+                writer.Write(json);
+                writer.Flush();
+                stream.Flush(true);
+            }
+            if (File.Exists(SaveFilePath))
+                File.Replace(temporary, SaveFilePath, _preserveBackupOnNextSave ? null : BackupFilePath);
+            else
+                File.Move(temporary, SaveFilePath);
+            _preserveBackupOnNextSave = false;
+
+            OnSaveCompleted?.Invoke();
+        }
+
+        public bool LoadGame()
+        {
+            bool recovered = false;
+            if (!TryReadSaveFile(SaveFilePath, out GameSaveData data))
+            {
+                if (!TryReadSaveFile(BackupFilePath, out data)) return false;
+                recovered = true;
+                Debug.LogWarning("[SaveSystem] Restored progress from the backup save.");
+            }
+
+            try
+            {
+                var statMgr = StatManager.Instance;
+                if (statMgr == null) return false;
+                _preserveBackupOnNextSave = recovered;
+
+                var ownedDict = new Dictionary<string, int>();
+                if (data.ownedItems != null)
+                {
+                    for (int i = 0; i < data.ownedItems.Count; i++)
+                    {
+                        var entry = data.ownedItems[i];
+                        if (entry != null) ownedDict[entry.itemId] = entry.count;
+                    }
+                }
+
+                BigDouble savedGold = new BigDouble(data.goldMantissa, data.goldExponent);
+                statMgr.LoadFromSave(savedGold, data.diamonds, data.atkLevel, data.hpLevel, data.critRateLevel, ownedDict, data.equippedItemIds, data.critDmgLevel, (CombatStance)data.combatStance);
+                BerserkIdle.Combat.StageManager.Instance?.LoadProgress(data.currentStage, data.waveKills, !data.farmMode);
+
+                // Calculate Offline / AFK Reward
+                CalculateOfflineReward(data.lastSaveTimeUtc, statMgr);
+                // Advance the timestamp immediately so repeated loads cannot claim the same interval.
+                SaveGame();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[SaveSystem] Failed to load save file: {ex.Message}");
+                return false;
+            }
+        }
+
+        private static bool TryReadSaveFile(string path, out GameSaveData data)
+        {
+            data = null;
+            if (!File.Exists(path)) return false;
+            try
+            {
+                var candidate = JsonUtility.FromJson<GameSaveData>(File.ReadAllText(path));
+                if (candidate == null || candidate.atkLevel < 1 || candidate.hpLevel < 1
+                    || candidate.diamonds < 0 || candidate.critRateLevel < 0 || candidate.critDmgLevel < 0
+                    || candidate.goldMantissa < 0 || double.IsNaN(candidate.goldMantissa) || double.IsInfinity(candidate.goldMantissa)
+                    || !DateTime.TryParse(candidate.lastSaveTimeUtc, CultureInfo.InvariantCulture,
+                        DateTimeStyles.RoundtripKind, out _))
+                    throw new InvalidDataException("The save is missing valid progress fields.");
+                if (candidate.ownedItems != null)
+                {
+                    foreach (var entry in candidate.ownedItems)
+                        if (entry != null && (string.IsNullOrWhiteSpace(entry.itemId) || entry.count <= 0))
+                            throw new InvalidDataException("The save contains an invalid equipment entry.");
+                }
+                data = candidate;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[SaveSystem] Cannot read {Path.GetFileName(path)}: {ex.Message}");
+                return false;
+            }
+        }
+
+        private void CalculateOfflineReward(string lastSaveTimeStr, StatManager statMgr)
+        {
+            if (string.IsNullOrEmpty(lastSaveTimeStr)) return;
+
+            if (DateTime.TryParse(lastSaveTimeStr, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTime lastSaveUtc))
+            {
+                TimeSpan offlineDuration = DateTime.UtcNow - lastSaveUtc;
+                if (offlineDuration.TotalSeconds < 10) return; // Ignore very brief pauses
+
+                // Cap offline time to max AFK duration (e.g. 12 hours)
+                double maxSeconds = _maxAfkHours * 3600.0;
+                double eligibleSeconds = Math.Min(offlineDuration.TotalSeconds, maxSeconds);
+
+                // Reward scales with Hero Atk / Level
+                BigDouble goldPerSec = _baseGoldPerSec * (1 + statMgr.AtkLevel * 0.1);
+                BigDouble offlineReward = goldPerSec * eligibleSeconds;
+
+                statMgr.AddGold(offlineReward, false);
+                PendingOfflineDuration = offlineDuration;
+                PendingOfflineGold = offlineReward;
+                OnOfflineRewardGranted?.Invoke(offlineDuration, offlineReward);
+            }
+        }
+
+        public void DeleteSave()
+        {
+            foreach (string path in new[] { SaveFilePath, BackupFilePath, TemporarySaveFilePath })
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+            _preserveBackupOnNextSave = false;
+        }
+    }
+}
