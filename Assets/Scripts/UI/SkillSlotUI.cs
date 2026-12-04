@@ -49,7 +49,7 @@ namespace BerserkIdle.UI
                 if (_button != null) _button.interactable = false;
                 if (_skillLabel != null)
                 {
-                    _skillLabel.text = "TRỐNG";
+                    _skillLabel.text = "EMPTY";
                     _skillLabel.enabled = true;
                 }
                 if (_button != null && _button.targetGraphic != null)
@@ -81,7 +81,7 @@ namespace BerserkIdle.UI
             _locked = locked;
             if (_skillLabel != null)
             {
-                _skillLabel.text = GetDisplayName(_skill) + (locked && _skill != null ? $"\nẢI {_skill.unlockStage}" : "");
+                _skillLabel.text = GetDisplayName(_skill) + (locked && _skill != null ? $"\nSTAGE {_skill.unlockStage}" : "");
                 _skillLabel.enabled = _skill == null || _skill.skillIcon == null || locked;
                 _skillLabel.color = locked ? new Color(0.65f, 0.68f, 0.75f) : Color.white;
             }
@@ -93,15 +93,15 @@ namespace BerserkIdle.UI
 
         public static string GetDisplayName(SkillDataSO skill)
         {
-            if (skill == null) return "TRỐNG";
+            if (skill == null) return "EMPTY";
             switch (skill.skillType)
             {
-                case SkillType.Whirlwind: return "LỐC\nXOÁY";
-                case SkillType.ThunderStrike: return "SẤM\nSÉT";
-                case SkillType.GroundSlam: return "DẬP\nĐẤT";
-                case SkillType.BloodRush: return "HUYẾT\nNỘ";
-                case SkillType.BladeStorm: return "BÃO\nKIẾM";
-                default: return "GẦM\nTHÉT";
+                case SkillType.Whirlwind: return "WHIRL\nWIND";
+                case SkillType.ThunderStrike: return "THUNDER\nSTRIKE";
+                case SkillType.GroundSlam: return "GROUND\nSLAM";
+                case SkillType.BloodRush: return "BLOOD\nRUSH";
+                case SkillType.BladeStorm: return "BLADE\nSTORM";
+                default: return "BERSERK\nROAR";
             }
         }
 

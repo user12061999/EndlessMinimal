@@ -42,6 +42,19 @@ namespace BerserkIdle.Equipment
         public EquipmentSlot slot = EquipmentSlot.Weapon;
         public Rarity rarity = Rarity.Common;
 
+        [Header("Shared Weapon Family")]
+        [Tooltip("Generated quality variants reuse the original weapon's visual data.")]
+        public EquipmentDataSO qualitySource;
+
+        public bool IsQualityVariant => qualitySource != null && qualitySource != this;
+        public EquipmentDataSO Family => IsQualityVariant ? qualitySource : this;
+        public string FamilyId => Family.itemId;
+        public Sprite DisplaySprite => Family.itemSprite;
+        public string VisualRootPath => Family.visualRootPath;
+        public EquipmentVisualPart[] VisualParts => Family.visualParts ?? Array.Empty<EquipmentVisualPart>();
+        public string CategoryName => Family.categoryName;
+        public string DisplayName => slot == EquipmentSlot.Weapon ? $"{itemName} [{rarity}]" : itemName;
+
         [Header("Visuals")]
         public Sprite itemSprite;
         public string categoryName;

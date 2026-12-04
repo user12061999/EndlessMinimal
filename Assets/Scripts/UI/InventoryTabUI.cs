@@ -5,6 +5,7 @@ using UnityEngine.UI;
 using TMPro;
 using BerserkIdle.Equipment;
 using BerserkIdle.Stats;
+using BerserkIdle.Save;
 
 namespace BerserkIdle.UI
 {
@@ -24,6 +25,9 @@ namespace BerserkIdle.UI
         private StatManager _subscribedStats;
         private float _lastCellWidth = -1f;
         private int _slotFilter = -1;
+        private int _rarityFilter = -1;
+        private Button _qualityFilterButton;
+        private EquipmentDetailsUI _detailsPopup;
 
         private void Awake()
         {
@@ -48,10 +52,16 @@ namespace BerserkIdle.UI
 
         private void OnDestroy()
         {
+            if (_detailsPopup != null) Destroy(_detailsPopup.gameObject);
             if (_subscribedStats != null)
             {
                 _subscribedStats.OnStatsRecalculated -= RefreshInventory;
             }
+        }
+
+        private void OnDisable()
+        {
+            if (_detailsPopup != null) _detailsPopup.Close();
         }
 
         private void Update()
@@ -225,11 +235,68 @@ namespace BerserkIdle.UI
 
             if (_filterButton != null)
             {
+                var rect = _filterButton.transform as RectTransform;
+                rect.anchorMin = rect.anchorMax = new Vector2(0.25f, 1f);
                 _filterButton.onClick.RemoveListener(CycleSlotFilter);
                 _filterButton.onClick.AddListener(CycleSlotFilter);
                 _filterButton.transform.SetAsLastSibling();
                 RefreshFilterLabel();
             }
+            EnsureQualityFilter();
+        }
+
+        private void EnsureQualityFilter()
+        {
+            if (_qualityFilterButton != null || _filterButton == null) return;
+            var control = new GameObject("InventoryQualityFilter", typeof(RectTransform), typeof(Image), typeof(Button));
+            control.layer = gameObject.layer;
+            control.transform.SetParent(transform, false);
+            var rect = control.GetComponent<RectTransform>();
+            rect.anchorMin = rect.anchorMax = new Vector2(0.75f, 1f);
+            rect.pivot = new Vector2(0.5f, 1f);
+            rect.anchoredPosition = new Vector2(0, -10);
+            rect.sizeDelta = new Vector2(440, 64);
+            var image = control.GetComponent<Image>();
+            var source = _filterButton.GetComponent<Image>();
+            image.sprite = source.sprite;
+            image.type = source.type;
+            image.color = new Color(0.3f, 0.4f, 0.55f);
+            _qualityFilterButton = control.GetComponent<Button>();
+            _qualityFilterButton.targetGraphic = image;
+            _qualityFilterButton.navigation = new Navigation { mode = Navigation.Mode.None };
+            _qualityFilterButton.onClick.AddListener(CycleQualityFilter);
+            var labelObject = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+            labelObject.layer = gameObject.layer;
+            labelObject.transform.SetParent(control.transform, false);
+            var label = labelObject.GetComponent<TextMeshProUGUI>();
+            label.rectTransform.anchorMin = Vector2.zero;
+            label.rectTransform.anchorMax = Vector2.one;
+            label.rectTransform.offsetMin = new Vector2(6, 4);
+            label.rectTransform.offsetMax = new Vector2(-6, -4);
+            label.font = TMP_Settings.defaultFontAsset;
+            label.fontSizeMin = 16;
+            label.fontSizeMax = 24;
+            label.enableAutoSizing = true;
+            label.color = Color.white;
+            label.alignment = TextAlignmentOptions.Center;
+            label.raycastTarget = false;
+            RefreshQualityLabel();
+        }
+
+        private void CycleQualityFilter()
+        {
+            _rarityFilter++;
+            if (_rarityFilter >= WeaponQuality.Count) _rarityFilter = -1;
+            RefreshQualityLabel();
+            RefreshInventory();
+            if (_scrollRect != null) _scrollRect.verticalNormalizedPosition = 1f;
+        }
+
+        private void RefreshQualityLabel()
+        {
+            if (_qualityFilterButton == null) return;
+            _qualityFilterButton.GetComponentInChildren<TextMeshProUGUI>().text = _rarityFilter < 0
+                ? "ALL QUALITIES" : ((Rarity)_rarityFilter).ToString().ToUpperInvariant();
         }
 
         private void CycleSlotFilter()
@@ -245,8 +312,8 @@ namespace BerserkIdle.UI
             if (_filterButton == null) return;
             var label = _filterButton.GetComponentInChildren<TextMeshProUGUI>();
             if (label == null) return;
-            string[] names = { "VŨ KHÍ", "MŨ", "ÁO GIÁP", "KHIÊN", "THÚ CƯỠI" };
-            label.text = _slotFilter < 0 ? "TẤT CẢ TRANG BỊ" : names[_slotFilter];
+            string[] names = { "WEAPONS", "HEADGEAR", "ARMOR", "SHIELDS", "MOUNTS" };
+            label.text = _slotFilter < 0 ? "ALL EQUIPMENT" : names[_slotFilter];
         }
 
         public void SetDatabase(EquipmentDatabaseSO db) => _database = db;
@@ -257,16 +324,11 @@ namespace BerserkIdle.UI
             var sm = StatManager.Instance;
             if (sm == null || _database == null || _itemsContainer == null || _itemCardPrefab == null) return;
 
-            // Clear old cards
-            for (int i = 0; i < _spawnedCards.Count; i++)
-            {
-                if (_spawnedCards[i] != null) Destroy(_spawnedCards[i].gameObject);
-            }
-            _spawnedCards.Clear();
-
             // Keep slots in a predictable order and put equipped items first in each slot.
+            int cardIndex = 0;
             foreach (var kvp in sm.OwnedItems
                 .Where(entry => _slotFilter < 0 || _database.GetItemById(entry.Key)?.slot == (EquipmentSlot)_slotFilter)
+                .Where(entry => _rarityFilter < 0 || _database.GetItemById(entry.Key)?.rarity == (Rarity)_rarityFilter)
                 .OrderBy(entry => GetSortSlot(_database.GetItemById(entry.Key)))
                 .ThenByDescending(entry => IsEquipped(sm, _database.GetItemById(entry.Key)))
                 .ThenByDescending(entry => GetRarity(_database.GetItemById(entry.Key)))
@@ -283,11 +345,14 @@ namespace BerserkIdle.UI
                     isEquipped = equippedItem != null && equippedItem.itemId == itemData.itemId;
                 }
 
-                var card = Instantiate(_itemCardPrefab, _itemsContainer);
+                if (cardIndex == _spawnedCards.Count) _spawnedCards.Add(Instantiate(_itemCardPrefab, _itemsContainer));
+                else if (_spawnedCards[cardIndex] == null) _spawnedCards[cardIndex] = Instantiate(_itemCardPrefab, _itemsContainer);
+                var card = _spawnedCards[cardIndex++];
+                card.Setup(itemData, count, isEquipped, OnEquipItem, ShowItemDetails);
                 card.gameObject.SetActive(true);
-                card.Setup(itemData, count, isEquipped, OnEquipItem);
-                _spawnedCards.Add(card);
             }
+            for (int i = cardIndex; i < _spawnedCards.Count; i++)
+                if (_spawnedCards[i] != null) _spawnedCards[i].gameObject.SetActive(false);
         }
 
         private void OnEquipItem(EquipmentDataSO item)
@@ -300,6 +365,27 @@ namespace BerserkIdle.UI
                 stats.UnequipItem(item.slot);
             else
                 stats.EquipItem(item);
+            SaveSystem.Instance.SaveGame();
+        }
+
+        public void ShowItemDetails(EquipmentDataSO item)
+        {
+            if (item == null || !isActiveAndEnabled || StatManager.Instance.GetOwnedEquipment(item.itemId) == null) return;
+            if (_detailsPopup == null)
+            {
+                var canvas = GetComponentInParent<Canvas>().rootCanvas;
+                var popup = new GameObject("EquipmentDetailsPopup", typeof(RectTransform));
+                popup.layer = gameObject.layer;
+                popup.SetActive(false);
+                popup.transform.SetParent(canvas.transform, false);
+                var rect = popup.GetComponent<RectTransform>();
+                rect.anchorMin = Vector2.zero;
+                rect.anchorMax = Vector2.one;
+                rect.offsetMin = rect.offsetMax = Vector2.zero;
+                _detailsPopup = popup.AddComponent<EquipmentDetailsUI>();
+                _detailsPopup.Build(TMP_Settings.defaultFontAsset, _itemCardPrefab.GetComponentInChildren<Button>().GetComponent<Image>().sprite);
+            }
+            _detailsPopup.Show(item.itemId);
         }
 
         private static int GetSortSlot(EquipmentDataSO item) => item != null ? (int)item.slot : int.MaxValue;

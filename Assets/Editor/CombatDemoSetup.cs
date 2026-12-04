@@ -43,7 +43,8 @@ namespace BerserkIdle.Editor
 
             Undo.SetCurrentGroupName("Prepare Combat Demo");
             EquipmentCollectionBuilder.EnsureCollection();
-            ConfigureVietnameseFont();
+            CompanionBuilder.EnsurePrefabs();
+            ConfigureUIFont();
             int removed = RemoveRuntimeObjects(scene);
             HeroController hero = Find<HeroController>(scene);
             StatManager stats = Find<StatManager>(scene);
@@ -146,10 +147,10 @@ namespace BerserkIdle.Editor
                 new Vector2(1, 0), new Vector2(1, 0), new Vector2(-5, 5), new Vector2(260, 60));
             Assign(training, "_purchaseModeBtn", purchase);
             Assign(training, "_purchaseModeText", purchase.GetComponentInChildren<TextMeshProUGUI>());
-            purchase.GetComponentInChildren<TextMeshProUGUI>().text = "MUA: x1";
+            purchase.GetComponentInChildren<TextMeshProUGUI>().text = "BUY: x1";
             TextMeshProUGUI hint = LabelAt(training.transform, "PurchaseHint", templateText,
                 Vector2.zero, Vector2.zero, new Vector2(15, 5), new Vector2(650, 60));
-            hint.text = "Chọn x1 / x10 / Max\nMua theo số vàng hiện có";
+            hint.text = "Choose x1 / x10 / Max\nBuy as many levels as your gold allows";
             hint.alignment = TextAlignmentOptions.Left;
             hint.fontSizeMax = 24;
 
@@ -195,7 +196,7 @@ namespace BerserkIdle.Editor
                 label.fontSizeMin = 14;
                 label.fontSizeMax = 22;
                 label.color = Color.white;
-                label.text = "KỸ\nNĂNG";
+                label.text = "SKILL";
                 label.transform.SetAsLastSibling();
                 cooldown.transform.SetAsLastSibling();
                 Assign(slot, "_skillLabel", label);
@@ -226,8 +227,8 @@ namespace BerserkIdle.Editor
                 new Vector2(0.5f, 1), new Vector2(0.5f, 0.5f), new Vector2(0, -340), new Vector2(940, 58));
             encounter.text = "";
             encounter.fontSizeMax = 29;
-            auto.GetComponentInChildren<TextMeshProUGUI>().text = "AUTO BOSS: BẬT";
-            challenge.GetComponentInChildren<TextMeshProUGUI>().text = "CHUẨN BỊ: 0/15";
+            auto.GetComponentInChildren<TextMeshProUGUI>().text = "AUTO BOSS: ON";
+            challenge.GetComponentInChildren<TextMeshProUGUI>().text = "PREPARING: 0/15";
             Assign(boss, "_autoBossBtn", auto);
             Assign(boss, "_autoBossText", auto.GetComponentInChildren<TextMeshProUGUI>());
             Assign(boss, "_challengeBossBtn", challenge);
@@ -263,7 +264,7 @@ namespace BerserkIdle.Editor
                 label.enableAutoSizing = true;
                 label.fontSizeMin = 24;
                 label.fontSizeMax = label.name == "Title" ? 40 : 36;
-                if (label.name == "Title") label.text = "THƯỞNG VẮNG MẶT";
+                if (label.name == "Title") label.text = "OFFLINE REWARDS";
             }
 
             EditorSceneManager.MarkSceneDirty(scene);
@@ -415,7 +416,7 @@ namespace BerserkIdle.Editor
             grid.constraintCount = 2;
         }
 
-        private static void ConfigureVietnameseFont()
+        private static void ConfigureUIFont()
         {
             const string path = "Assets/_Project/Data/VietnameseUI.asset";
             TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(path);
@@ -428,8 +429,8 @@ namespace BerserkIdle.Editor
                     .Concat(Enumerable.Range(0x1E00, 256)).Concat(Enumerable.Range(0x2010, 32))
                     .Select(code => (char)code).ToArray());
                 font.TryAddCharacters(characters, out string missing);
-                if (!font.HasCharacters("Tiếng Việt: NÂNG CẤP, HẾT GIỜ, thử lại, hồi sinh, ĐÃ TỐI ĐA"))
-                    throw new InvalidOperationException("Vietnamese font atlas could not be generated. Run scene preparation with graphics enabled.");
+                if (!font.HasCharacters("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 · — +%/!:"))
+                    throw new InvalidOperationException("UI font atlas could not be generated. Run scene preparation with graphics enabled.");
                 font.atlasPopulationMode = AtlasPopulationMode.Static;
                 AssetDatabase.CreateAsset(font, path);
                 AssetDatabase.AddObjectToAsset(font.material, font);
@@ -448,14 +449,28 @@ namespace BerserkIdle.Editor
         private static int RemoveRuntimeObjects(Scene scene)
         {
             var candidates = new HashSet<GameObject>();
+            UIManager ui = Find<UIManager>(scene);
+            var uiData = ui != null ? new SerializedObject(ui) : null;
+            var trainingTab = uiData != null ? uiData.FindProperty("_tabTrainingBtn").objectReferenceValue as Button : null;
             foreach (Transform tr in scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<Transform>(true)))
             {
                 bool poolRoot = tr.name.StartsWith("[Pool] ", StringComparison.Ordinal)
                     && tr.parent != null && tr.parent.GetComponent<PoolManager>() != null;
                 bool clone = tr.name.EndsWith("(Clone)", StringComparison.Ordinal)
                     && (tr.GetComponent<EnemyController>() != null || tr.GetComponent<DamagePopup>() != null
-                        || tr.GetComponent<GoldCoinDrop>() != null || tr.GetComponent<ItemCardUI>() != null);
-                if (poolRoot || clone) candidates.Add(tr.gameObject);
+                        || tr.GetComponent<GoldCoinDrop>() != null || tr.GetComponent<ItemCardUI>() != null
+                        || tr.GetComponent<CompanionController>() != null);
+                bool partyPanel = tr.GetComponent<PartyTabUI>() != null;
+                bool partyTab = trainingTab != null && tr.parent == trainingTab.transform.parent && tr.name == "TabParty";
+                bool goalsPanel = tr.GetComponent<GoalsTabUI>() != null;
+                bool goalsTab = trainingTab != null && tr.parent == trainingTab.transform.parent && tr.name == "TabGoals";
+                bool itemDetails = tr.GetComponent<EquipmentDetailsUI>() != null;
+                bool qualityFilter = tr.name == "InventoryQualityFilter" && tr.parent != null
+                    && tr.parent.GetComponent<InventoryTabUI>() != null;
+                bool skillPulse = tr.name.StartsWith("Skill Pulse ", StringComparison.Ordinal) && tr.parent != null
+                    && tr.parent.GetComponent<SkillVisuals>() != null && tr.GetComponent<LineRenderer>() != null;
+                bool oldGhost = tr.name == "GhostFrame" && tr.parent == null && tr.GetComponent<SpriteRenderer>() != null;
+                if (poolRoot || clone || partyPanel || partyTab || goalsPanel || goalsTab || itemDetails || qualityFilter || skillPulse || oldGhost) candidates.Add(tr.gameObject);
             }
             var roots = new List<GameObject>();
             foreach (var candidate in candidates)

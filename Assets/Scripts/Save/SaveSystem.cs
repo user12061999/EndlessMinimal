@@ -16,6 +16,13 @@ namespace BerserkIdle.Save
     }
 
     [Serializable]
+    public class EquipmentEnhancementSaveEntry
+    {
+        public string itemId;
+        public int level;
+    }
+
+    [Serializable]
     public class GameSaveData
     {
         public string lastSaveTimeUtc;
@@ -30,8 +37,13 @@ namespace BerserkIdle.Save
         public int currentStage = 1;
         public int waveKills;
         public bool farmMode;
+        public int[] companionLevels;
+        public int deployedCompanions;
+        public int[] goalProgress;
+        public int[] claimedGoalTiers;
         public List<string> equippedItemIds = new List<string>();
         public List<OwnedItemSaveEntry> ownedItems = new List<OwnedItemSaveEntry>();
+        public List<EquipmentEnhancementSaveEntry> itemEnhancements = new List<EquipmentEnhancementSaveEntry>();
     }
 
     /// <summary>
@@ -131,6 +143,10 @@ namespace BerserkIdle.Save
                 critRateLevel = statMgr.CritRateLevel,
                 critDmgLevel = statMgr.CritDmgLevel,
                 combatStance = (int)statMgr.SelectedStance,
+                companionLevels = statMgr.CopyCompanionLevels(),
+                deployedCompanions = statMgr.DeployedCompanionMask,
+                goalProgress = statMgr.CopyGoalProgress(),
+                claimedGoalTiers = statMgr.CopyClaimedGoalTiers(),
                 currentStage = BerserkIdle.Combat.StageManager.Instance != null ? BerserkIdle.Combat.StageManager.Instance.CurrentStage : 1,
                 waveKills = BerserkIdle.Combat.StageManager.Instance != null ? BerserkIdle.Combat.StageManager.Instance.KillsInCurrentWave : 0,
                 farmMode = BerserkIdle.Combat.StageManager.Instance != null && !BerserkIdle.Combat.StageManager.Instance.AutoChallengeBoss
@@ -148,6 +164,8 @@ namespace BerserkIdle.Save
             {
                 data.ownedItems.Add(new OwnedItemSaveEntry { itemId = kvp.Key, count = kvp.Value });
             }
+            foreach (var entry in statMgr.ItemEnhancements)
+                data.itemEnhancements.Add(new EquipmentEnhancementSaveEntry { itemId = entry.Key, level = entry.Value });
 
             string json = JsonUtility.ToJson(data, true);
             string temporary = TemporarySaveFilePath;
@@ -194,7 +212,17 @@ namespace BerserkIdle.Save
                 }
 
                 BigDouble savedGold = new BigDouble(data.goldMantissa, data.goldExponent);
-                statMgr.LoadFromSave(savedGold, data.diamonds, data.atkLevel, data.hpLevel, data.critRateLevel, ownedDict, data.equippedItemIds, data.critDmgLevel, (CombatStance)data.combatStance);
+                var enhancements = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                if (data.itemEnhancements != null)
+                    foreach (var entry in data.itemEnhancements)
+                        if (entry != null && !string.IsNullOrWhiteSpace(entry.itemId))
+                        {
+                            enhancements.TryGetValue(entry.itemId, out int existing);
+                            enhancements[entry.itemId] = Math.Max(existing, entry.level);
+                        }
+                statMgr.LoadFromSave(savedGold, data.diamonds, data.atkLevel, data.hpLevel, data.critRateLevel, ownedDict, data.equippedItemIds,
+                    data.critDmgLevel, (CombatStance)data.combatStance, data.companionLevels, data.deployedCompanions,
+                    data.goalProgress, data.claimedGoalTiers, data.currentStage, enhancements);
                 BerserkIdle.Combat.StageManager.Instance?.LoadProgress(data.currentStage, data.waveKills, !data.farmMode);
 
                 // Calculate Offline / AFK Reward

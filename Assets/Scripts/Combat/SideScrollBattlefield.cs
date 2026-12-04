@@ -17,6 +17,7 @@ namespace BerserkIdle.Combat
 
         [SerializeField] private List<Layer> _layers = new List<Layer>();
         private Camera _camera;
+        private StageManager _stage;
 
         public int LayerCount => _layers.Count;
 
@@ -25,6 +26,41 @@ namespace BerserkIdle.Combat
             EnsureEnvironment();
             _camera = Camera.main;
             DisableOverheadMap();
+        }
+
+        private void Start()
+        {
+            _stage = StageManager.Instance;
+            if (_stage != null) _stage.OnStageChanged += ApplyRegion;
+            ApplyRegion(_stage != null ? _stage.CurrentStage : 1);
+        }
+
+        public void ApplyRegion(int stage)
+        {
+            ExpeditionRegion region = ExpeditionRegions.Get(stage);
+            foreach (var layer in _layers)
+            {
+                Sprite source = null;
+                foreach (var tile in layer.Tiles)
+                    if (tile != null && tile.sprite != null) { source = tile.sprite; break; }
+                if (source == null) continue;
+                string name = source.name;
+                Sprite sprite = Resources.Load<Sprite>(region.SceneryFolder + name);
+                if (sprite == null) throw new InvalidOperationException("Missing expedition scenery: " + region.SceneryFolder + name);
+                Color tint = name == "Sky" ? region.Sky : name == "Mountains" ? region.Mountains
+                    : name == "Forest" ? region.Forest : region.Ground;
+                foreach (var tile in layer.Tiles)
+                    if (tile != null)
+                    {
+                        tile.sprite = sprite;
+                        tile.color = tint;
+                    }
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (_stage != null) _stage.OnStageChanged -= ApplyRegion;
         }
 
         public void EnsureEnvironment()

@@ -161,6 +161,7 @@ namespace BerserkIdle.Combat
 
         private void Start()
         {
+            if (GetComponent<PartyManager>() == null) gameObject.AddComponent<PartyManager>();
             if (GetComponent<BerserkIdle.UI.HeroHealthBarUI>() == null)
                 gameObject.AddComponent<BerserkIdle.UI.HeroHealthBarUI>();
             _subscribedEnemies = EnemyManager.Instance;

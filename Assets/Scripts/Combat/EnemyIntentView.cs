@@ -91,8 +91,8 @@ namespace BerserkIdle.Combat
             _label.transform.position = new Vector3(labelX,
                 enemy.Position.y + Mathf.Max(0.8f, topOffset * 0.45f) + 0.18f, -0.1f);
             _label.color = color;
-            _label.text = charging ? $"TỤ LỰC {enemy.WindupRemaining:F1}s"
-                : exposed ? $"SUY YẾU +{enemy.VulnerabilityBonus:P0}"
+            _label.text = charging ? $"CHARGING {enemy.WindupRemaining:F1}s"
+                : exposed ? $"EXPOSED +{enemy.VulnerabilityBonus:P0}"
                 : enemy.AffixName;
         }
 

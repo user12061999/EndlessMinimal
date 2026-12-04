@@ -81,7 +81,14 @@ namespace BerserkIdle.Stats
 
         // Equipped slots: Slot -> EquipmentDataSO
         private readonly Dictionary<EquipmentSlot, EquipmentDataSO> _equippedItems = new Dictionary<EquipmentSlot, EquipmentDataSO>();
+        private readonly Dictionary<string, int> _itemEnhancements = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        private double _ownedAtkMultiplier = 1.0;
+        private double _ownedHpMultiplier = 1.0;
         private bool _loadedFromSave;
+        private readonly int[] _companionLevels = new int[Companions.Count];
+        private int _deployedCompanions;
+        private readonly int[] _goalProgress = new int[ExpeditionGoals.Count];
+        private readonly int[] _claimedGoalTiers = new int[ExpeditionGoals.Count];
 
         public BigDouble Gold => _gold;
         public int Diamonds => _diamonds;
@@ -106,9 +113,103 @@ namespace BerserkIdle.Stats
         public IReadOnlyDictionary<string, int> OwnedItems => _ownedItems;
         public IReadOnlyDictionary<EquipmentSlot, EquipmentDataSO> EquippedItems => _equippedItems;
         public EquipmentDatabaseSO Database => _database;
+        public IReadOnlyDictionary<string, int> ItemEnhancements => _itemEnhancements;
 
         public event Action OnStatsRecalculated;
         public event Action OnCurrenciesChanged;
+        public event Action OnPartyChanged;
+        public event Action OnGoalsChanged;
+
+        public int GetGoalProgress(ExpeditionGoal goal) => ExpeditionGoals.IsValid(goal) ? _goalProgress[(int)goal] : 0;
+        public int GetClaimedGoalTiers(ExpeditionGoal goal) => ExpeditionGoals.IsValid(goal) ? _claimedGoalTiers[(int)goal] : 0;
+        public int[] CopyGoalProgress() => (int[])_goalProgress.Clone();
+        public int[] CopyClaimedGoalTiers() => (int[])_claimedGoalTiers.Clone();
+
+        public bool CanClaimGoal(ExpeditionGoal goal)
+        {
+            if (!ExpeditionGoals.IsValid(goal)) return false;
+            int tier = GetClaimedGoalTiers(goal);
+            return tier < ExpeditionGoals.TierCount && GetGoalProgress(goal) >= ExpeditionGoals.Target(goal, tier);
+        }
+
+        public int ClaimableGoalCount
+        {
+            get
+            {
+                int count = 0;
+                for (int i = 0; i < ExpeditionGoals.Count; i++) if (CanClaimGoal((ExpeditionGoal)i)) count++;
+                return count;
+            }
+        }
+
+        public bool TryClaimGoal(ExpeditionGoal goal)
+        {
+            if (!CanClaimGoal(goal)) return false;
+            GoalReward reward = ExpeditionGoals.Reward(goal, GetClaimedGoalTiers(goal));
+            // Advance the tier before notifying UI listeners so a reward cannot be claimed twice.
+            _claimedGoalTiers[(int)goal]++;
+            _gold += reward.Gold;
+            _diamonds = (int)Math.Min(int.MaxValue, (long)_diamonds + reward.Diamonds);
+            OnCurrenciesChanged?.Invoke();
+            OnGoalsChanged?.Invoke();
+            return true;
+        }
+
+        public void RecordEnemyDefeat(bool boss, bool elite)
+        {
+            AdvanceGoal(ExpeditionGoal.Enemies, 1);
+            if (boss) AdvanceGoal(ExpeditionGoal.Bosses, 1);
+            else if (elite) AdvanceGoal(ExpeditionGoal.Elites, 1);
+            OnGoalsChanged?.Invoke();
+        }
+
+        private void AdvanceGoal(ExpeditionGoal goal, int count) =>
+            _goalProgress[(int)goal] = (int)Math.Min(int.MaxValue, (long)_goalProgress[(int)goal] + Math.Max(0, count));
+
+        public int GetCompanionLevel(CompanionRole role) => Companions.IsValid(role) ? _companionLevels[(int)role] : 0;
+        public bool IsCompanionDeployed(CompanionRole role) => Companions.IsValid(role) && (_deployedCompanions & (1 << (int)role)) != 0;
+        public int DeployedCompanionMask => _deployedCompanions;
+        public int DeployedCompanionCount
+        {
+            get
+            {
+                int count = 0;
+                for (int i = 0; i < Companions.Count; i++) if (IsCompanionDeployed((CompanionRole)i)) count++;
+                return count;
+            }
+        }
+
+        public bool CanTrainCompanion(CompanionRole role)
+        {
+            if (!Companions.IsValid(role) || GetCompanionLevel(role) >= Companions.MaxLevel) return false;
+            int stage = StageManager.Instance != null ? StageManager.Instance.CurrentStage : 1;
+            return (GetCompanionLevel(role) > 0 || stage >= Companions.UnlockStage(role))
+                && Gold >= Companions.Cost(role, GetCompanionLevel(role));
+        }
+
+        public bool TryTrainCompanion(CompanionRole role)
+        {
+            if (!CanTrainCompanion(role)) return false;
+            _gold -= Companions.Cost(role, GetCompanionLevel(role));
+            _companionLevels[(int)role]++;
+            if (GetCompanionLevel(role) == 1 && DeployedCompanionCount < Companions.Capacity)
+                _deployedCompanions |= 1 << (int)role;
+            OnCurrenciesChanged?.Invoke();
+            OnPartyChanged?.Invoke();
+            return true;
+        }
+
+        public bool SetCompanionDeployed(CompanionRole role, bool deployed)
+        {
+            if (!Companions.IsValid(role) || GetCompanionLevel(role) == 0 || IsCompanionDeployed(role) == deployed
+                || (deployed && DeployedCompanionCount >= Companions.Capacity)) return false;
+            if (deployed) _deployedCompanions |= 1 << (int)role;
+            else _deployedCompanions &= ~(1 << (int)role);
+            OnPartyChanged?.Invoke();
+            return true;
+        }
+
+        public int[] CopyCompanionLevels() => (int[])_companionLevels.Clone();
 
         private void Awake()
         {
@@ -188,7 +289,7 @@ namespace BerserkIdle.Stats
         {
             BigDouble equipped = 0;
             foreach (var item in _equippedItems.Values)
-                if (item != null) equipped += item.equipAtkBonus;
+                if (item != null) equipped += GetEquippedItemAttack(item);
             BigDouble currentFlat = _baseAtk * BigDouble.Pow(1.06, _atkLevel - 1) + (_atkLevel - 1) * 5 + equipped;
             BigDouble multiplier = currentFlat > 0 ? TotalAtk / currentFlat : BigDouble.One;
             return (_baseAtk * BigDouble.Pow(1.06, level - 1) + (level - 1) * 5 + equipped) * multiplier;
@@ -239,8 +340,10 @@ namespace BerserkIdle.Stats
             if (stat == TrainingStat.Attack) _atkLevel += quote.Count;
             else if (stat == TrainingStat.Health) _hpLevel += quote.Count;
             else _critRateLevel += quote.Count;
+            AdvanceGoal(ExpeditionGoal.Training, quote.Count);
             RecalculateStats();
             OnCurrenciesChanged?.Invoke();
+            OnGoalsChanged?.Invoke();
             return quote.Count;
         }
 
@@ -254,6 +357,66 @@ namespace BerserkIdle.Stats
         #endregion
 
         #region Equipment & Gacha
+
+        public int GetItemEnhancementLevel(string itemId) => !string.IsNullOrEmpty(itemId)
+            && _itemEnhancements.TryGetValue(itemId, out int level) ? level : 0;
+
+        public BigDouble GetEquippedItemAttack(EquipmentDataSO item) => item == null ? BigDouble.Zero
+            : item.equipAtkBonus * EquipmentEnhancement.StatMultiplier(GetItemEnhancementLevel(item.itemId));
+
+        public BigDouble GetEquippedItemHealth(EquipmentDataSO item) => item == null ? BigDouble.Zero
+            : item.equipHpBonus * EquipmentEnhancement.StatMultiplier(GetItemEnhancementLevel(item.itemId));
+
+        public EquipmentDataSO GetOwnedEquipment(string itemId)
+        {
+            var item = !string.IsNullOrEmpty(itemId) && _database != null ? _database.GetItemById(itemId) : null;
+            return item != null && _ownedItems.TryGetValue(item.itemId, out int count) && count > 0 ? item : null;
+        }
+
+        public BigDouble GetItemEnhancementCost(string itemId)
+        {
+            var item = GetOwnedEquipment(itemId);
+            return item == null ? BigDouble.Zero : EquipmentEnhancement.Cost(item.rarity, GetItemEnhancementLevel(item.itemId));
+        }
+
+        public bool CanEnhanceItem(string itemId)
+        {
+            BigDouble cost = GetItemEnhancementCost(itemId);
+            return cost > 0 && _gold >= cost;
+        }
+
+        public bool TryEnhanceItem(string itemId)
+        {
+            var item = GetOwnedEquipment(itemId);
+            if (item == null) return false;
+            BigDouble cost = GetItemEnhancementCost(item.itemId);
+            if (cost <= 0 || _gold < cost) return false;
+            _gold = BigDouble.Max(0, _gold - cost);
+            _itemEnhancements[item.itemId] = GetItemEnhancementLevel(item.itemId) + 1;
+            RecalculateStats();
+            OnCurrenciesChanged?.Invoke();
+            return true;
+        }
+
+        // Preview a slot replacement with the same passive collection bonuses and stance as the live build.
+        public EquipmentPreview PreviewEquipment(string itemId, int enhancementLevel = -1)
+        {
+            var item = GetOwnedEquipment(itemId);
+            if (item == null) return new EquipmentPreview(TotalAtk, TotalHp, TotalCritRate);
+            _equippedItems.TryGetValue(item.slot, out var equipped);
+            int level = enhancementLevel < 0 ? GetItemEnhancementLevel(item.itemId) : enhancementLevel;
+            double multiplier = EquipmentEnhancement.StatMultiplier(level);
+            CombatStanceProfile stance = CombatStances.Get(_combatStance);
+            BigDouble attack = TotalAtk + (item.equipAtkBonus * multiplier - GetEquippedItemAttack(equipped))
+                * _ownedAtkMultiplier * stance.Attack;
+            BigDouble health = TotalHp + (item.equipHpBonus * multiplier - GetEquippedItemHealth(equipped))
+                * _ownedHpMultiplier * stance.Health;
+            float crit = _baseCritRate + _critRateLevel * 0.005f;
+            foreach (var current in _equippedItems.Values)
+                if (current != null && current.slot != item.slot) crit += current.equipCritRateBonus;
+            crit = Mathf.Clamp(crit + item.equipCritRateBonus, 0f, 0.95f);
+            return new EquipmentPreview(attack, health, crit);
+        }
 
         public void EquipItem(EquipmentDataSO item)
         {
@@ -367,8 +530,8 @@ namespace BerserkIdle.Stats
                 var item = kvp.Value;
                 if (item != null)
                 {
-                    equipAtk += item.equipAtkBonus;
-                    equipHp += item.equipHpBonus;
+                    equipAtk += GetEquippedItemAttack(item);
+                    equipHp += GetEquippedItemHealth(item);
                     equipCritRate += item.equipCritRateBonus;
                     RageGainMultiplier += item.rageGainBonus;
                     AoeRadiusMultiplier += item.aoeRadiusBonus;
@@ -401,11 +564,13 @@ namespace BerserkIdle.Stats
             CombatStanceProfile stance = CombatStances.Get(_combatStance);
             RageGainMultiplier *= stance.Rage;
             DamageReduction += stance.Reduction;
+            _ownedAtkMultiplier = 1.0 + (double)ownAtkPercent * 0.01;
+            _ownedHpMultiplier = 1.0 + (double)ownHpPercent * 0.01;
             BigDouble flatAtk = _baseAtk + upgradeAtk + equipAtk;
-            TotalAtk = flatAtk * (1.0 + (double)ownAtkPercent * 0.01) * stance.Attack;
+            TotalAtk = flatAtk * _ownedAtkMultiplier * stance.Attack;
 
             BigDouble flatHp = _baseHp + upgradeHp + equipHp;
-            TotalHp = flatHp * (1.0 + (double)ownHpPercent * 0.01) * stance.Health;
+            TotalHp = flatHp * _ownedHpMultiplier * stance.Health;
 
             TotalCritRate = Mathf.Clamp((float)(_baseCritRate + upgradeCritRate + equipCritRate), 0f, 0.95f);
             TotalCritMultiplier = _baseCritDmg + (_critDmgLevel * 0.05f);
@@ -433,7 +598,9 @@ namespace BerserkIdle.Stats
         public void SetHeroCombat(HeroCombat combat) => _heroCombat = combat;
         public void SetEquipmentView(HeroEquipmentView view) => _equipmentView = view;
 
-        public void LoadFromSave(BigDouble gold, int diamonds, int atkLvl, int hpLvl, int critLvl, Dictionary<string, int> owned, List<string> equippedIds, int critDmgLvl = 0, CombatStance stance = CombatStance.Balanced)
+        public void LoadFromSave(BigDouble gold, int diamonds, int atkLvl, int hpLvl, int critLvl, Dictionary<string, int> owned, List<string> equippedIds, int critDmgLvl = 0, CombatStance stance = CombatStance.Balanced,
+            int[] companionLevels = null, int deployedCompanions = 0, int[] goalProgress = null,
+            int[] claimedGoalTiers = null, int savedStage = 1, Dictionary<string, int> itemEnhancements = null)
         {
             _loadedFromSave = true;
             _gold = gold;
@@ -444,12 +611,39 @@ namespace BerserkIdle.Stats
             _critDmgLevel = Mathf.Max(0, critDmgLvl);
             _combatStance = stance >= CombatStance.Balanced && stance <= CombatStance.Fury ? stance : CombatStance.Balanced;
             _stanceSwitchTimer = 0f;
+            for (int i = 0; i < ExpeditionGoals.Count; i++)
+            {
+                _goalProgress[i] = goalProgress != null && i < goalProgress.Length ? Mathf.Max(0, goalProgress[i]) : 0;
+                _claimedGoalTiers[i] = claimedGoalTiers != null && i < claimedGoalTiers.Length
+                    ? Mathf.Clamp(claimedGoalTiers[i], 0, ExpeditionGoals.TierCount) : 0;
+            }
+            // Existing saves can recover training levels and bosses already cleared from their current progression.
+            _goalProgress[(int)ExpeditionGoal.Training] = Math.Max(_goalProgress[(int)ExpeditionGoal.Training],
+                (int)Math.Min(int.MaxValue, (long)_atkLevel - 1 + _hpLevel - 1 + _critRateLevel));
+            if (goalProgress == null || goalProgress.Length <= (int)ExpeditionGoal.Bosses)
+                _goalProgress[(int)ExpeditionGoal.Bosses] = (int)Math.Max(0L, (long)savedStage - 1);
+            _deployedCompanions = 0;
+            for (int i = 0; i < Companions.Count; i++)
+            {
+                _companionLevels[i] = companionLevels != null && i < companionLevels.Length ? Mathf.Clamp(companionLevels[i], 0, Companions.MaxLevel) : 0;
+                if (_companionLevels[i] > 0 && (deployedCompanions & (1 << i)) != 0 && DeployedCompanionCount < Companions.Capacity)
+                    _deployedCompanions |= 1 << i;
+            }
 
             _ownedItems.Clear();
             if (owned != null)
             {
                 foreach (var kvp in owned) _ownedItems[kvp.Key] = kvp.Value;
             }
+
+            _itemEnhancements.Clear();
+            if (itemEnhancements != null)
+                foreach (var entry in itemEnhancements)
+                {
+                    var item = GetOwnedEquipment(entry.Key);
+                    if (item == null || entry.Value <= 0) continue;
+                    _itemEnhancements[item.itemId] = Mathf.Clamp(entry.Value, 0, EquipmentEnhancement.MaxLevel);
+                }
 
             _equippedItems.Clear();
             if (_equipmentView != null)
@@ -469,6 +663,8 @@ namespace BerserkIdle.Stats
 
             RecalculateStats();
             OnCurrenciesChanged?.Invoke();
+            OnPartyChanged?.Invoke();
+            OnGoalsChanged?.Invoke();
         }
 
         #endregion

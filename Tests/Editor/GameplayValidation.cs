@@ -5,6 +5,7 @@ using System.IO;
 using System.Reflection;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering;
 using BerserkIdle.Combat;
 using BerserkIdle.Core;
 using BerserkIdle.Equipment;
@@ -184,6 +185,7 @@ public static class GameplayValidation
             BigDouble trackedGold = ProgressionMetrics.GoldEarnedThisRun;
             stats.AddGold(100, false);
             Check(ProgressionMetrics.GoldEarnedThisRun == trackedGold, "Offline rewards excluded from online rate");
+            ValidateGhostTrail();
             ValidatePoolLifecycle();
             Debug.Log("GAMEPLAY VALIDATION PASSED: " + _assertions + " assertions");
             EditorApplication.Exit(0);
@@ -273,6 +275,88 @@ public static class GameplayValidation
         Check(stats.EquippedItems.Count == 0, "Loading before stat startup preserves an intentionally empty loadout");
         Check(stats.OwnedItems[sword.itemId] == 3, "An empty loadout retains owned equipment and duplicate bonuses");
         stats.LoadFromSave(1000, 300, 1, 1, 0, null, null);
+    }
+
+    private static void ValidateGhostTrail()
+    {
+        var owner = new GameObject("Validation Ghost Owner");
+        var ownerSorting = owner.AddComponent<SortingGroup>();
+        ownerSorting.sortingOrder = 10;
+        owner.transform.position = new Vector3(3, 2, 0);
+        owner.transform.localScale = new Vector3(1.5f, 1.2f, 1);
+        var visible = new GameObject("Visible Body", typeof(SpriteRenderer)).GetComponent<SpriteRenderer>();
+        visible.transform.SetParent(owner.transform, false);
+        visible.transform.localPosition = new Vector3(0.25f, 0.5f, 0);
+        visible.transform.localRotation = Quaternion.Euler(0, 0, 30);
+        var sprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 2, 2), new Vector2(0.5f, 0.5f));
+        visible.sprite = sprite;
+        visible.flipX = true;
+        visible.sortingOrder = 50;
+        var disabled = new GameObject("Disabled Gear", typeof(SpriteRenderer)).GetComponent<SpriteRenderer>();
+        disabled.transform.SetParent(owner.transform, false);
+        disabled.sprite = sprite;
+        disabled.enabled = false;
+        var hidden = new GameObject("Hidden Gear", typeof(SpriteRenderer));
+        hidden.transform.SetParent(owner.transform, false);
+        hidden.GetComponent<SpriteRenderer>().sprite = sprite;
+        hidden.SetActive(false);
+        var trail = owner.AddComponent<GhostTrail>();
+        trail.IsEmitting = true;
+        trail.Tick(0.04f);
+        Check(trail.PooledGhostCount == 1 && trail.ActiveGhostCount == 1,
+            "Afterimages snapshot visible character parts without disabled or hidden equipment");
+        var root = (GameObject)typeof(GhostTrail).GetField("_root", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(trail);
+        var ghostSorting = root.GetComponent<SortingGroup>();
+        Check(ghostSorting != null && ghostSorting.sortingLayerID == ownerSorting.sortingLayerID
+            && ghostSorting.sortingOrder < ownerSorting.sortingOrder,
+            "Afterimages render behind the character's sorting group without tinting the living hero");
+        var ghost = root.GetComponentInChildren<SpriteRenderer>();
+        Check(ghost.sprite == visible.sprite && ghost.flipX == visible.flipX && ghost.sortingOrder == visible.sortingOrder - 1
+            && Vector3.Distance(ghost.transform.position, visible.transform.position) < 0.001f
+            && Quaternion.Angle(ghost.transform.rotation, visible.transform.rotation) < 0.001f
+            && Vector3.Distance(ghost.transform.lossyScale, visible.transform.lossyScale) < 0.001f,
+            "Afterimages retain the actual sprite, pose, size, facing and draw order");
+        Vector3 position = ghost.transform.position;
+        Quaternion rotation = ghost.transform.rotation;
+        Vector3 scale = ghost.transform.lossyScale;
+        float initialAlpha = ghost.color.a;
+        owner.transform.position += Vector3.right * 10;
+        owner.transform.localScale = Vector3.one * 3;
+        trail.IsEmitting = false;
+        trail.Tick(0.125f);
+        Check(ghost.transform.position == position && Quaternion.Angle(ghost.transform.rotation, rotation) < 0.001f
+            && Vector3.Distance(ghost.transform.lossyScale, scale) < 0.001f,
+            "A moving or growing hero cannot drag or resize an earlier afterimage");
+        Check(ghost.color.a > 0 && ghost.color.a < initialAlpha, "Afterimages continue fading after emission stops");
+        float pausedAlpha = ghost.color.a;
+        trail.Tick(0);
+        trail.Tick(-1);
+        Check(ghost.color.a == pausedAlpha, "Paused or negative time cannot advance afterimages");
+        trail.Tick(1);
+        Check(trail.ActiveGhostCount == 0 && trail.PooledGhostCount == 1, "Expired afterimages remain available for reuse");
+        trail.IsEmitting = true;
+        for (int i = 0; i < GhostTrail.Capacity * 2; i++) trail.Tick(0.04f);
+        Check(trail.PooledGhostCount == GhostTrail.Capacity && root.transform.childCount == GhostTrail.Capacity,
+            "Continuous dashing keeps the afterimage pool within its fixed capacity");
+        var instances = new HashSet<int>();
+        foreach (var renderer in root.GetComponentsInChildren<SpriteRenderer>()) instances.Add(renderer.GetInstanceID());
+        for (int i = 0; i < GhostTrail.Capacity * 2; i++) trail.Tick(0.04f);
+        bool reused = true;
+        foreach (var renderer in root.GetComponentsInChildren<SpriteRenderer>())
+            if (!instances.Contains(renderer.GetInstanceID())) reused = false;
+        Check(reused, "Warmed afterimages reuse the same renderer instances");
+        trail.IsBerserk = true;
+        trail.Tick(0.04f);
+        bool redGhost = false;
+        foreach (var renderer in root.GetComponentsInChildren<SpriteRenderer>())
+            if (renderer.enabled && renderer.color == new Color(1, 0.15f, 0.15f, 0.7f)) redGhost = true;
+        Check(redGhost, "Reused afterimages pick up the current Berserk color");
+        Call(trail, "OnDisable");
+        Check(trail.ActiveGhostCount == 0, "Disabling the trail immediately hides its active afterimages");
+        Call(trail, "OnDestroy");
+        Check(root == null, "Destroying the trail releases its owned afterimage objects");
+        UnityEngine.Object.DestroyImmediate(owner);
+        UnityEngine.Object.DestroyImmediate(sprite);
     }
 
     private static void ValidatePoolLifecycle()

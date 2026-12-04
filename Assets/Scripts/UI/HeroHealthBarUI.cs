@@ -55,7 +55,7 @@ namespace BerserkIdle.UI
             _root.position = new Vector3(transform.position.x, top, transform.position.z);
             float ratio = _hero.MaxHp > 0 ? Mathf.Clamp01((float)(_hero.CurrentHp / _hero.MaxHp)) : 0;
             _fill.localScale = new Vector3(1.3f * ratio, 0.09f, 1f);
-            _label.text = _hero.IsDead ? $"Hồi sinh: {_hero.RespawnRemaining:F1}s"
+            _label.text = _hero.IsDead ? $"Respawn: {_hero.RespawnRemaining:F1}s"
                 : $"{BigNumberFormatter.Format(_hero.CurrentHp)} / {BigNumberFormatter.Format(_hero.MaxHp)}";
         }
 

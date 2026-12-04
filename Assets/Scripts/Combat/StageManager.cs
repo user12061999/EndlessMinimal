@@ -190,6 +190,7 @@ namespace BerserkIdle.Combat
 
         private void HandleEnemyKilled(EnemyController enemy)
         {
+            if (enemy != null) StatManager.Instance.RecordEnemyDefeat(enemy.IsBoss, enemy.IsElite);
             if (_state == StageState.BossFight)
             {
                 if (enemy == _currentBoss)
@@ -339,7 +340,7 @@ namespace BerserkIdle.Combat
             var topHeader = FindObjectOfType<TopHeaderUI>();
             if (topHeader != null)
             {
-                topHeader.SetStageText($"ẢI {_currentStage} — VIỄN CHINH");
+                topHeader.SetStageText(ExpeditionRegions.StageTitle(_currentStage));
             }
         }
     }

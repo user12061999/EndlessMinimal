@@ -75,7 +75,7 @@ namespace BerserkIdle.Equipment
         private void ApplyVisual(EquipmentDataSO item)
         {
             if (item == null) return;
-            string rootPath = string.IsNullOrEmpty(item.visualRootPath) ? DefaultRoot(item.slot) : item.visualRootPath;
+            string rootPath = string.IsNullOrEmpty(item.VisualRootPath) ? DefaultRoot(item.slot) : item.VisualRootPath;
             SetVisible(rootPath, true);
             if (item.slot == EquipmentSlot.Weapon)
             {
@@ -85,12 +85,13 @@ namespace BerserkIdle.Equipment
                 SetVisible("HandRight/Crossbow/Bolt", crossbow);
             }
             SpriteRenderer primary = null;
-            if (item.visualParts != null && item.visualParts.Length > 0)
+            if (item.VisualParts.Length > 0)
             {
-                foreach (var part in item.visualParts)
+                foreach (var part in item.VisualParts)
                 {
                     var renderer = RendererAt(part.rendererPath);
                     if (renderer == null) continue;
+                    SetVisible(part.rendererPath, part.sprite != null);
                     renderer.sprite = part.sprite;
                     renderer.enabled = part.sprite != null;
                     renderer.forceRenderingOff = false;
@@ -103,8 +104,8 @@ namespace BerserkIdle.Equipment
                 primary = RendererAt(rootPath);
                 if (primary != null)
                 {
-                    primary.sprite = item.itemSprite;
-                    primary.enabled = item.itemSprite != null;
+                    primary.sprite = item.DisplaySprite;
+                    primary.enabled = item.DisplaySprite != null;
                     primary.forceRenderingOff = false;
                 }
             }
@@ -136,8 +137,8 @@ namespace BerserkIdle.Equipment
         private void HideSlot(EquipmentSlot slot)
         {
             if (_rider == null) return;
-            if (_equipped.TryGetValue(slot, out var previous) && !string.IsNullOrEmpty(previous.visualRootPath))
-                SetVisible(previous.visualRootPath, false);
+            if (_equipped.TryGetValue(slot, out var previous) && !string.IsNullOrEmpty(previous.VisualRootPath))
+                SetVisible(previous.VisualRootPath, false);
             if (slot == EquipmentSlot.Weapon)
             {
                 foreach (string name in WeaponRoots) SetVisible("HandRight/" + name, false);

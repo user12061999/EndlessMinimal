@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using BerserkIdle.Equipment;
@@ -14,8 +15,10 @@ namespace BerserkIdle.Editor
     public static class EquipmentCollectionBuilder
     {
         public const string DatabasePath = "Assets/_Project/Data/EquipmentDatabase.asset";
-        private const string SourceCharacterPath = "Assets/_Project/Prefabs/CustomizableCharacter.prefab";
-        private const string CollectionFolder = "Assets/_Project/Data/Equipment/Collection";
+        public const string SourceCharacterPath = "Assets/_Project/Prefabs/CustomizableCharacter.prefab";
+        public const string CollectionFolder = "Assets/_Project/Data/Equipment/Collection";
+        public const string WeaponSourceFolder = "Assets/_Project/EquipmentSources/Weapons";
+        public static bool IsBuilding { get; private set; }
 
         private sealed class PartSource
         {
@@ -23,18 +26,25 @@ namespace BerserkIdle.Editor
             public Sprite[] Sprites;
         }
 
-        public static int EnsureCollection()
+        [MenuItem("Berserk Idle/Rebuild Equipment Collection")]
+        private static void RebuildFromMenu()
         {
-            var database = AssetDatabase.LoadAssetAtPath<EquipmentDatabaseSO>(DatabasePath);
+            int added = EnsureCollection();
+            Debug.Log($"[Equipment] Catalogue ready: {GetCollectionItemCount()} items; {added} new definitions. Weapon qualities share their family's visuals.");
+        }
+
+        public static int EnsureCollection() => Rebuild(DatabasePath, SourceCharacterPath, CollectionFolder, WeaponSourceFolder);
+
+        public static int Rebuild(string databasePath, string characterPath, string collectionFolder, string weaponSourceFolder)
+        {
+            if (IsBuilding) return 0;
+            var database = AssetDatabase.LoadAssetAtPath<EquipmentDatabaseSO>(databasePath);
             if (database == null) throw new InvalidOperationException("Equipment database asset is missing.");
-
-            var characterPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(SourceCharacterPath);
+            var characterPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(characterPath);
             if (characterPrefab == null) throw new InvalidOperationException("The character parts prefab is missing.");
-
-            string root = CollectionFolder;
-            if (!AssetDatabase.IsValidFolder(root)) AssetDatabase.CreateFolder("Assets/_Project/Data/Equipment", "Collection");
-
-            GameObject characterInstance = PrefabUtility.LoadPrefabContents(SourceCharacterPath);
+            EnsureFolder(collectionFolder);
+            GameObject characterInstance = PrefabUtility.LoadPrefabContents(characterPath);
+            IsBuilding = true;
             try
             {
                 var manager = characterInstance.GetComponentInChildren<PartsManager>(true);
@@ -48,7 +58,14 @@ namespace BerserkIdle.Editor
 
                 var items = new Dictionary<string, EquipmentDataSO>(StringComparer.OrdinalIgnoreCase);
                 foreach (var item in database.items)
-                    if (item != null) items[item.itemId] = item;
+                    if (item != null) AddFamily(items, item.Family);
+                // Include authored equipment templates automatically, including those not yet in the database.
+                string equipmentFolder = Path.GetDirectoryName(collectionFolder).Replace('\\', '/');
+                foreach (string guid in AssetDatabase.FindAssets("t:EquipmentDataSO", new[] { equipmentFolder }))
+                {
+                    var item = AssetDatabase.LoadAssetAtPath<EquipmentDataSO>(AssetDatabase.GUIDToAssetPath(guid));
+                    if (item != null && !item.IsQualityVariant && item.DisplaySprite != null) AddFamily(items, item);
+                }
 
                 int added = 0;
                 for (int categoryIndex = 0; categoryIndex < categories.arraySize; categoryIndex++)
@@ -65,8 +82,11 @@ namespace BerserkIdle.Editor
                     var partsRoot = type == 7 ? "HandRight/Bow" : type == 13 ? "HandRight/Crossbow"
                         : type == 21 ? "Mount" : primary.Path;
                     string categoryKey = GetCategoryKey(type);
-                    string categoryFolder = CollectionFolder + "/" + categoryKey;
-                    if (!AssetDatabase.IsValidFolder(categoryFolder)) AssetDatabase.CreateFolder(CollectionFolder, categoryKey);
+                    string categoryFolder = collectionFolder + "/" + categoryKey;
+                    EnsureFolder(categoryFolder);
+                    var existingBySprite = items.Values.Where(item => !item.IsQualityVariant && item.itemSprite != null
+                        && AssetDatabase.GetAssetPath(item).StartsWith(categoryFolder + "/", StringComparison.Ordinal))
+                        .GroupBy(item => SpriteKey(item.itemSprite)).ToDictionary(group => group.Key, group => group.First());
 
                     int uniqueIndex = 0;
                     var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -75,60 +95,193 @@ namespace BerserkIdle.Editor
                         Sprite sprite = primary.Sprites[spriteIndex];
                         if (sprite == null || !seen.Add(AssetDatabase.GetAssetPath(sprite) + "#" + sprite.name)) continue;
 
-                        string itemId = $"collection_{categoryKey}_{uniqueIndex + 1:000}";
-                        string assetPath = $"{categoryFolder}/{itemId}.asset";
-                        var item = AssetDatabase.LoadAssetAtPath<EquipmentDataSO>(assetPath);
-                        if (item == null)
-                        {
-                            item = ScriptableObject.CreateInstance<EquipmentDataSO>();
-                            AssetDatabase.CreateAsset(item, assetPath);
-                            added++;
-                        }
-
-                        var rarity = GetRarity(uniqueIndex, primary.Sprites.Length);
-                        item.itemId = itemId;
-                        item.itemName = MakeDisplayName(sprite.name, categoryName, uniqueIndex);
-                        item.categoryName = categoryName;
-                        item.slot = slot;
-                        item.rarity = rarity;
-                        item.itemSprite = sprite;
-                        item.visualRootPath = partsRoot;
-                        item.trailColor = GetRarityColor(rarity);
-                        item.visualParts = CreateVisualParts(type, sources, primary, spriteIndex);
-                        float power = 1f + (int)rarity * 0.75f;
-                        item.equipAtkBonus = slot == EquipmentSlot.Weapon ? 10f * power : 2f * power;
-                        item.equipHpBonus = slot == EquipmentSlot.Headgear || slot == EquipmentSlot.Outfit
-                            ? 50f * power : 10f * power;
-                        item.equipCritRateBonus = 0.01f + (int)rarity * 0.005f;
-                        item.ownAtkBonus = 1f + (int)rarity;
-                        item.ownHpBonus = 5f * (1f + (int)rarity);
-                        item.rageGainBonus = slot == EquipmentSlot.Weapon ? 0.025f * (1f + (int)rarity) : 0f;
-                        item.aoeRadiusBonus = slot == EquipmentSlot.Weapon ? 0.02f * (1f + (int)rarity) : 0f;
-                        EditorUtility.SetDirty(item);
-                        items[itemId] = item;
+                        added += EnsureFamily(items, existingBySprite, categoryFolder, categoryKey, categoryName,
+                            slot, partsRoot, sprite, CreateVisualParts(type, sources, primary, spriteIndex),
+                            slot == EquipmentSlot.Weapon ? Rarity.Common : GetRarity(uniqueIndex, primary.Sprites.Length));
                         uniqueIndex++;
+                    }
+                    if (slot == EquipmentSlot.Weapon)
+                    {
+                        foreach (var sprite in DiscoverWeaponSprites(primary, weaponSourceFolder, categoryKey))
+                        {
+                            if (!seen.Add(AssetDatabase.GetAssetPath(sprite) + "#" + sprite.name)) continue;
+                            var parts = CreateDiscoveredParts(type, sources, primary, sprite);
+                            if (parts == null) continue;
+                            added += EnsureFamily(items, existingBySprite, categoryFolder, categoryKey, categoryName,
+                                slot, partsRoot, sprite, parts, Rarity.Common);
+                        }
                     }
                 }
 
-                // Keep the four shipped starter items in their original database order so
-                // fresh characters still begin with the intended, balanced starter gear.
+                // Keep legacy IDs, stats, GUIDs, and starter order. New tiers live inside each existing .asset file.
                 var allItems = new List<EquipmentDataSO>();
                 var includedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var item in database.items)
-                    if (item != null && includedIds.Add(item.itemId)) allItems.Add(item);
-                foreach (var item in items.Values.OrderBy(item => item.slot).ThenBy(item => item.categoryName)
+                    if (item != null && !item.IsQualityVariant && includedIds.Add(item.itemId)) allItems.Add(item);
+                foreach (var item in items.Values.OrderBy(item => item.slot).ThenBy(item => item.CategoryName)
                     .ThenBy(item => item.itemName, StringComparer.Ordinal))
                     if (includedIds.Add(item.itemId)) allItems.Add(item);
-                database.items = allItems;
-                EditorUtility.SetDirty(database);
+                var variants = new List<EquipmentDataSO>();
+                foreach (var family in allItems.Where(item => item.slot == EquipmentSlot.Weapon).ToArray())
+                    added += EnsureQualities(family, variants);
+                foreach (var variant in variants)
+                    if (includedIds.Add(variant.itemId)) allItems.Add(variant);
+                if (!database.items.SequenceEqual(allItems))
+                {
+                    database.items = allItems;
+                    EditorUtility.SetDirty(database);
+                }
+                database.InvalidateCache();
                 AssetDatabase.SaveAssets();
-                AssetDatabase.Refresh();
                 return added;
             }
             finally
             {
                 PrefabUtility.UnloadPrefabContents(characterInstance);
+                IsBuilding = false;
             }
+        }
+
+        private static void AddFamily(Dictionary<string, EquipmentDataSO> items, EquipmentDataSO item)
+        {
+            if (item == null || string.IsNullOrWhiteSpace(item.itemId)) return;
+            if (items.TryGetValue(item.itemId, out var other) && other != item)
+                throw new InvalidOperationException("Duplicate equipment ID on different templates: " + item.itemId);
+            items[item.itemId] = item;
+        }
+
+        private static int EnsureFamily(Dictionary<string, EquipmentDataSO> items,
+            Dictionary<string, EquipmentDataSO> existingBySprite, string folder, string categoryKey, string categoryName,
+            EquipmentSlot slot, string rootPath, Sprite sprite, EquipmentVisualPart[] parts, Rarity initialRarity)
+        {
+            string key = SpriteKey(sprite);
+            bool created = !existingBySprite.TryGetValue(key, out var item);
+            if (created)
+            {
+                string id = "collection_" + categoryKey + "_" + key.Replace(':', '_');
+                string path = folder + "/" + id + ".asset";
+                item = AssetDatabase.LoadAssetAtPath<EquipmentDataSO>(path);
+                if (item == null)
+                {
+                    item = ScriptableObject.CreateInstance<EquipmentDataSO>();
+                    item.itemId = id;
+                    item.itemName = MakeDisplayName(sprite.name, categoryName, 0);
+                    item.slot = slot;
+                    item.rarity = initialRarity;
+                    float power = WeaponQuality.StatPower(initialRarity);
+                    item.equipAtkBonus = slot == EquipmentSlot.Weapon ? 10f * power : 2f * power;
+                    item.equipHpBonus = slot == EquipmentSlot.Headgear || slot == EquipmentSlot.Outfit ? 50f * power : 10f * power;
+                    item.equipCritRateBonus = 0.01f + (int)initialRarity * 0.005f;
+                    item.ownAtkBonus = 1f + (int)initialRarity;
+                    item.ownHpBonus = 5f * (1f + (int)initialRarity);
+                    item.rageGainBonus = slot == EquipmentSlot.Weapon ? 0.025f * (1f + (int)initialRarity) : 0f;
+                    item.aoeRadiusBonus = slot == EquipmentSlot.Weapon ? 0.02f * (1f + (int)initialRarity) : 0f;
+                    item.trailColor = GetRarityColor(initialRarity);
+                    AssetDatabase.CreateAsset(item, path);
+                }
+                existingBySprite[key] = item;
+            }
+            string before = EditorJsonUtility.ToJson(item);
+            item.categoryName = categoryName;
+            item.itemSprite = sprite;
+            item.visualRootPath = rootPath;
+            item.visualParts = parts;
+            if (before != EditorJsonUtility.ToJson(item)) EditorUtility.SetDirty(item);
+            AddFamily(items, item);
+            return created ? 1 : 0;
+        }
+
+        private static int EnsureQualities(EquipmentDataSO family, List<EquipmentDataSO> output)
+        {
+            string path = AssetDatabase.GetAssetPath(family);
+            if (string.IsNullOrEmpty(path) || !WeaponQuality.IsValid(family.rarity)) return 0;
+            var existing = AssetDatabase.LoadAllAssetsAtPath(path).OfType<EquipmentDataSO>()
+                .Where(item => item.IsQualityVariant && item.qualitySource == family)
+                .ToDictionary(item => item.itemId, StringComparer.OrdinalIgnoreCase);
+            int added = 0;
+            for (int quality = 0; quality < WeaponQuality.Count; quality++)
+            {
+                var rarity = (Rarity)quality;
+                if (rarity == family.rarity) continue;
+                string id = WeaponQuality.VariantId(family.itemId, rarity);
+                if (!existing.TryGetValue(id, out var variant))
+                {
+                    variant = ScriptableObject.CreateInstance<EquipmentDataSO>();
+                    WeaponQuality.ConfigureVariant(variant, family, rarity);
+                    AssetDatabase.AddObjectToAsset(variant, family);
+                    added++;
+                }
+                string before = EditorJsonUtility.ToJson(variant);
+                WeaponQuality.ConfigureVariant(variant, family, rarity);
+                if (before != EditorJsonUtility.ToJson(variant)) EditorUtility.SetDirty(variant);
+                output.Add(variant);
+            }
+            return added;
+        }
+
+        private static IEnumerable<Sprite> DiscoverWeaponSprites(PartSource primary, string customRoot, string category)
+        {
+            var first = primary.Sprites.FirstOrDefault(sprite => sprite != null);
+            if (first == null) yield break;
+            string original = Path.GetDirectoryName(AssetDatabase.GetAssetPath(first)).Replace('\\', '/');
+            string custom = string.IsNullOrEmpty(customRoot) ? null : customRoot + "/" + category;
+            foreach (string folder in new[] { original, custom })
+            {
+                if (string.IsNullOrEmpty(folder) || !AssetDatabase.IsValidFolder(folder)) continue;
+                foreach (string guid in AssetDatabase.FindAssets("t:Texture2D", new[] { folder }).OrderBy(value => value, StringComparer.Ordinal))
+                {
+                    string path = AssetDatabase.GUIDToAssetPath(guid);
+                    if (Path.GetDirectoryName(path).Replace('\\', '/') != folder) continue;
+                    foreach (var sprite in AssetDatabase.LoadAllAssetsAtPath(path).OfType<Sprite>())
+                    {
+                        if (sprite.name.EndsWith("_Down", StringComparison.OrdinalIgnoreCase)
+                            || sprite.name.EndsWith("_Up", StringComparison.OrdinalIgnoreCase)
+                            || sprite.name.IndexOf("_Line", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                        if (folder == original && !sprite.name.StartsWith("FA_", StringComparison.Ordinal)) continue;
+                        yield return sprite;
+                    }
+                }
+            }
+        }
+
+        private static EquipmentVisualPart[] CreateDiscoveredParts(int type, List<PartSource> sources, PartSource primary, Sprite sprite)
+        {
+            Sprite lower = null;
+            if (type == 13)
+            {
+                string path = AssetDatabase.GetAssetPath(sprite);
+                string pairedPath = Path.ChangeExtension(path, null) + "_Down" + Path.GetExtension(path);
+                lower = AssetDatabase.LoadAssetAtPath<Sprite>(pairedPath);
+                if (lower == null)
+                {
+                    Debug.LogWarning("[Equipment] Crossbow requires a matching _Down sprite: " + path);
+                    return null;
+                }
+            }
+            var parts = new List<EquipmentVisualPart>();
+            foreach (var source in sources)
+            {
+                Sprite selected = source == primary ? sprite
+                    : type == 13 && source.Path.EndsWith("/Crossbow_Down", StringComparison.Ordinal) ? lower
+                    : source.Sprites.FirstOrDefault(value => value != null);
+                if (selected != null) parts.Add(new EquipmentVisualPart { rendererPath = source.Path, sprite = selected });
+            }
+            return parts.ToArray();
+        }
+
+        private static string SpriteKey(Sprite sprite)
+        {
+            if (!AssetDatabase.TryGetGUIDAndLocalFileIdentifier(sprite, out string guid, out long localId))
+                throw new InvalidOperationException("Equipment sprite must be a persistent asset: " + sprite.name);
+            return guid + ":" + localId.ToString(CultureInfo.InvariantCulture);
+        }
+
+        private static void EnsureFolder(string path)
+        {
+            if (AssetDatabase.IsValidFolder(path)) return;
+            string parent = Path.GetDirectoryName(path).Replace('\\', '/');
+            EnsureFolder(parent);
+            AssetDatabase.CreateFolder(parent, Path.GetFileName(path));
         }
 
         public static int GetCollectionItemCount()

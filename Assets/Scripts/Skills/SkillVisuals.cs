@@ -66,6 +66,7 @@ namespace BerserkIdle.Skills
 
         private void PlayPulse(Vector2 origin, float radius, Color color, float duration, bool jagged, float heightOffset = 0.08f)
         {
+            if (_pulses[0] == null) Awake();
             Pulse pulse = _pulses[_next];
             _next = (_next + 1) % Capacity;
             pulse.Age = 0;

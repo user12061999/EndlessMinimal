@@ -22,6 +22,8 @@ namespace BerserkIdle.UI
         private EquipmentDataSO _data;
         private Action<EquipmentDataSO> _onEquipCallback;
         private bool _isGachaResult;
+        private Action<EquipmentDataSO> _onInspectCallback;
+        private Button _detailsBtn;
         private float _lastMainCardWidth = -1f;
         private Vector2 _lastRewardCardSize = new Vector2(-1f, -1f);
 
@@ -29,11 +31,11 @@ namespace BerserkIdle.UI
         {
             switch (slot)
             {
-                case EquipmentSlot.Weapon: return "VŨ KHÍ";
-                case EquipmentSlot.Headgear: return "MŨ";
-                case EquipmentSlot.Outfit: return "GIÁP";
-                case EquipmentSlot.Shield: return "KHIÊN";
-                case EquipmentSlot.Mount: return "THÚ CƯỠI";
+                case EquipmentSlot.Weapon: return "WEAPON";
+                case EquipmentSlot.Headgear: return "HEADGEAR";
+                case EquipmentSlot.Outfit: return "ARMOR";
+                case EquipmentSlot.Shield: return "SHIELD";
+                case EquipmentSlot.Mount: return "MOUNT";
                 default: return slot.ToString().ToUpperInvariant();
             }
         }
@@ -53,7 +55,7 @@ namespace BerserkIdle.UI
                     if (_isGachaResult && StatManager.Instance != null)
                     {
                         StatManager.Instance.EquipItem(_data);
-                        if (_btnText != null) _btnText.text = "ĐANG DÙNG";
+                        if (_btnText != null) _btnText.text = "EQUIPPED";
                         _equipBtn.interactable = false;
                     }
                 });
@@ -66,18 +68,21 @@ namespace BerserkIdle.UI
             else ConfigureInventoryCardLayout();
         }
 
-        public void Setup(EquipmentDataSO data, int count, bool isEquipped, Action<EquipmentDataSO> onEquip)
+        public void Setup(EquipmentDataSO data, int count, bool isEquipped, Action<EquipmentDataSO> onEquip,
+            Action<EquipmentDataSO> onInspect = null)
         {
             _data = data;
             _onEquipCallback = onEquip;
             _isGachaResult = onEquip == null;
+            _onInspectCallback = onInspect;
+            EnsureDetailsButton();
 
             if (data == null) return;
 
             if (_icon != null)
             {
-                _icon.sprite = data.itemSprite;
-                _icon.enabled = data.itemSprite != null;
+                _icon.sprite = data.DisplaySprite;
+                _icon.enabled = data.DisplaySprite != null;
             }
 
             if (_rarityBorder != null)
@@ -95,39 +100,41 @@ namespace BerserkIdle.UI
             if (_statText != null)
             {
                 var effects = new System.Collections.Generic.List<string>();
-                if (data.equipAtkBonus > 0) effects.Add($"ATK +{BigNumberFormatter.Format(data.equipAtkBonus)}");
-                if (data.equipHpBonus > 0) effects.Add($"HP +{BigNumberFormatter.Format(data.equipHpBonus)}");
-                if (data.equipCritRateBonus > 0) effects.Add($"Chí mạng +{data.equipCritRateBonus:P0}");
-                if (data.rageGainBonus > 0) effects.Add($"Tốc nộ +{data.rageGainBonus:P0}");
-                if (data.aoeRadiusBonus > 0) effects.Add($"Phạm vi +{data.aoeRadiusBonus:P0}");
-                if (data.bossDamageBonus > 0) effects.Add($"Sát thương boss +{data.bossDamageBonus:P0}");
-                if (data.damageReduction > 0) effects.Add($"Giảm sát thương +{data.damageReduction:P0}");
-                if (data.lifeSteal > 0) effects.Add($"Hút máu +{data.lifeSteal:P0}");
+                var stats = StatManager.Instance;
+                if (data.equipAtkBonus > 0) effects.Add($"ATK +{BigNumberFormatter.Format(stats.GetEquippedItemAttack(data))}");
+                if (data.equipHpBonus > 0) effects.Add($"HP +{BigNumberFormatter.Format(stats.GetEquippedItemHealth(data))}");
+                if (data.equipCritRateBonus > 0) effects.Add($"Crit rate +{data.equipCritRateBonus:P0}");
+                if (data.rageGainBonus > 0) effects.Add($"Rage gain +{data.rageGainBonus:P0}");
+                if (data.aoeRadiusBonus > 0) effects.Add($"Area radius +{data.aoeRadiusBonus:P0}");
+                if (data.bossDamageBonus > 0) effects.Add($"Boss damage +{data.bossDamageBonus:P0}");
+                if (data.damageReduction > 0) effects.Add($"Damage reduction +{data.damageReduction:P0}");
+                if (data.lifeSteal > 0) effects.Add($"Life steal +{data.lifeSteal:P0}");
 
                 string activeBonuses = string.Join(" · ", effects);
                 int ownedCount = Mathf.Max(1, count);
                 if (_isGachaResult && StatManager.Instance != null
                     && StatManager.Instance.OwnedItems.TryGetValue(data.itemId, out int totalOwned))
                     ownedCount = Mathf.Max(1, totalOwned);
-                string ownershipBonuses = $"SỞ HỮU x{ownedCount}: ATK +{BigNumberFormatter.Format(data.ownAtkBonus * ownedCount)}% · HP +{BigNumberFormatter.Format(data.ownHpBonus * ownedCount)}%";
+                string ownershipBonuses = $"OWNED x{ownedCount}: ATK +{BigNumberFormatter.Format(data.ownAtkBonus * ownedCount)}% · HP +{BigNumberFormatter.Format(data.ownHpBonus * ownedCount)}%";
                 if (_onEquipCallback == null)
                 {
-                    // Gacha results are informational; they are equipped from the Inventory tab.
-                    string rewardSummary = $"NHẬN x{Mathf.Max(1, count)} · {ownershipBonuses}";
+                    // Show both the amount received and the total passive collection bonus.
+                    string rewardSummary = $"RECEIVED x{Mathf.Max(1, count)} · {ownershipBonuses}";
                     _statText.text = activeBonuses.Length == 0 ? rewardSummary : activeBonuses + "\n" + rewardSummary;
                 }
                 else
                 {
-                    _statText.text = $"KHI TRANG BỊ: {activeBonuses}\n{ownershipBonuses}";
+                    _statText.text = $"WHEN EQUIPPED: {activeBonuses}\n{ownershipBonuses}";
                 }
             }
 
             if (_nameText != null)
             {
-                _nameText.text = $"{SlotName(data.slot)} · {data.itemName}";
+                int level = StatManager.Instance.GetItemEnhancementLevel(data.itemId);
+                _nameText.text = $"{SlotName(data.slot)} · {data.DisplayName}" + (level > 0 ? $" +{level}" : "");
                 _nameText.alignment = TextAlignmentOptions.MidlineLeft;
                 _nameText.enableAutoSizing = true;
-                _nameText.fontSizeMin = 18;
+                _nameText.fontSizeMin = _isGachaResult ? 14 : 18;
                 _nameText.fontSizeMax = 24;
                 _nameText.raycastTarget = false;
             }
@@ -166,7 +173,7 @@ namespace BerserkIdle.UI
 
             if (_btnText != null)
             {
-                _btnText.text = _isGachaResult ? "DÙNG MÓN" : isEquipped ? "Gỡ" : "Trang bị";
+                _btnText.text = _isGachaResult ? "EQUIP NOW" : isEquipped ? "Unequip" : "Equip";
             }
         }
 
@@ -204,7 +211,48 @@ namespace BerserkIdle.UI
             SetCardChildLayout(_icon != null ? _icon.rectTransform : null,
                 new Vector2(0.09f, 0.53f), new Vector2(Mathf.Min(112f, width * 0.19f), Mathf.Min(112f, width * 0.19f)));
             SetCardChildLayout(_equipBtn != null ? _equipBtn.transform as RectTransform : null,
-                new Vector2(0.86f, 0.5f), new Vector2(Mathf.Min(190f, width * 0.22f), 54f));
+                new Vector2(0.86f, _detailsBtn != null && _detailsBtn.gameObject.activeSelf ? 0.65f : 0.5f),
+                new Vector2(Mathf.Min(190f, width * 0.22f), 54f));
+            if (_detailsBtn != null && _detailsBtn.gameObject.activeSelf)
+                SetCardChildLayout(_detailsBtn.transform as RectTransform,
+                    new Vector2(0.86f, 0.34f), new Vector2(Mathf.Min(190f, width * 0.22f), 54f));
+        }
+
+        private void EnsureDetailsButton()
+        {
+            if (_onInspectCallback != null && _detailsBtn == null && _equipBtn != null && _btnText != null)
+            {
+                var control = new GameObject("ItemDetails", typeof(RectTransform), typeof(Image), typeof(Button));
+                control.layer = gameObject.layer;
+                control.transform.SetParent(transform, false);
+                var image = control.GetComponent<Image>();
+                var source = _equipBtn.GetComponent<Image>();
+                image.sprite = source.sprite;
+                image.type = source.type;
+                image.color = new Color(0.3f, 0.4f, 0.55f);
+                _detailsBtn = control.GetComponent<Button>();
+                _detailsBtn.targetGraphic = image;
+                _detailsBtn.navigation = new Navigation { mode = Navigation.Mode.None };
+                _detailsBtn.onClick.AddListener(() => { if (_data != null) _onInspectCallback?.Invoke(_data); });
+                var labelObject = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+                labelObject.layer = gameObject.layer;
+                labelObject.transform.SetParent(control.transform, false);
+                var label = labelObject.GetComponent<TextMeshProUGUI>();
+                label.font = _btnText.font;
+                label.text = "DETAILS";
+                label.alignment = TextAlignmentOptions.Center;
+                label.enableAutoSizing = true;
+                label.fontSizeMin = 12;
+                label.fontSizeMax = 20;
+                label.color = Color.white;
+                label.raycastTarget = false;
+                label.rectTransform.anchorMin = Vector2.zero;
+                label.rectTransform.anchorMax = Vector2.one;
+                label.rectTransform.offsetMin = new Vector2(6, 4);
+                label.rectTransform.offsetMax = new Vector2(-6, -4);
+                _lastMainCardWidth = -1f;
+            }
+            if (_detailsBtn != null) _detailsBtn.gameObject.SetActive(_onInspectCallback != null && !_isGachaResult);
         }
 
         private static void SetCardChildLayout(RectTransform rect, Vector2 anchor, Vector2 size)

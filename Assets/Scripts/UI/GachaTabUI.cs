@@ -73,7 +73,7 @@ namespace BerserkIdle.UI
             labelRect.sizeDelta = new Vector2(-14f, -8f);
             var label = labelObject.GetComponent<TextMeshProUGUI>();
             if (sourceText != null) label.font = sourceText.font;
-            label.text = "NHẬN TẤT CẢ TRANG BỊ";
+            label.text = "CLAIM ALL EQUIPMENT";
             label.color = Color.white;
             label.alignment = TextAlignmentOptions.Center;
             label.enableAutoSizing = true;
@@ -202,7 +202,7 @@ namespace BerserkIdle.UI
                 var closeLabel = _closeResultBtn.GetComponentInChildren<TextMeshProUGUI>();
                 if (closeLabel != null)
                 {
-                    closeLabel.text = "MỞ KHO TRANG BỊ";
+                    closeLabel.text = "OPEN EQUIPMENT";
                     closeLabel.enableAutoSizing = true;
                     closeLabel.fontSizeMin = 20f;
                     closeLabel.fontSizeMax = 34f;
@@ -263,7 +263,7 @@ namespace BerserkIdle.UI
                 bool allCollected = sm.Database != null && sm.OwnedItems.Count >= sm.Database.items.Count;
                 _claimCollectionBtn.interactable = !allCollected;
                 var label = _claimCollectionBtn.GetComponentInChildren<TextMeshProUGUI>();
-                if (label != null) label.text = allCollected ? "ĐÃ NHẬN ĐỦ BỘ" : "NHẬN TẤT CẢ TRANG BỊ";
+                if (label != null) label.text = allCollected ? "COLLECTION COMPLETE" : "CLAIM ALL EQUIPMENT";
             }
         }
 

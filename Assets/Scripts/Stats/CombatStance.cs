@@ -32,13 +32,13 @@ namespace BerserkIdle.Stats
             switch (stance)
             {
                 case CombatStance.Assault:
-                    return new CombatStanceProfile("CÔNG PHÁ", "ATK +25% · HP -10%", 1.25f, 0.9f, 1f, 0f);
+                    return new CombatStanceProfile("ASSAULT", "ATK +25% · HP -10%", 1.25f, 0.9f, 1f, 0f);
                 case CombatStance.Guardian:
-                    return new CombatStanceProfile("THỦ HỘ", "HP +25% · Giảm sát thương +12% · ATK -15%", 0.85f, 1.25f, 1f, 0.12f);
+                    return new CombatStanceProfile("GUARDIAN", "HP +25% · Damage reduction +12% · ATK -15%", 0.85f, 1.25f, 1f, 0.12f);
                 case CombatStance.Fury:
-                    return new CombatStanceProfile("CUỒNG CHIẾN", "Tích nộ +50% · ATK -5%", 0.95f, 1f, 1.5f, 0f);
+                    return new CombatStanceProfile("FURY", "Rage gain +50% · ATK -5%", 0.95f, 1f, 1.5f, 0f);
                 default:
-                    return new CombatStanceProfile("CÂN BẰNG", "Giữ nguyên chỉ số", 1f, 1f, 1f, 0f);
+                    return new CombatStanceProfile("BALANCED", "No stat changes", 1f, 1f, 1f, 0f);
             }
         }
     }

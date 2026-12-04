@@ -58,7 +58,7 @@ namespace BerserkIdle.UI
             }
 
             int stage = StageManager.Instance != null ? StageManager.Instance.CurrentStage : 1;
-            SetStageText($"ẢI {stage} — VIỄN CHINH");
+            SetStageText(ExpeditionRegions.StageTitle(stage));
         }
 
         private void OnDestroy()
@@ -80,6 +80,11 @@ namespace BerserkIdle.UI
         {
             if (_stageText != null)
             {
+                _stageText.enableAutoSizing = true;
+                _stageText.fontSizeMin = 18;
+                _stageText.fontSizeMax = 28;
+                _stageText.enableWordWrapping = false;
+                _stageText.raycastTarget = false;
                 _stageText.text = stageTitle;
             }
         }
@@ -90,12 +95,12 @@ namespace BerserkIdle.UI
 
             if (_goldText != null)
             {
-                _goldText.text = $"VÀNG: {BigNumberFormatter.Format(StatManager.Instance.Gold)}";
+                _goldText.text = $"GOLD: {BigNumberFormatter.Format(StatManager.Instance.Gold)}";
             }
 
             if (_diamondsText != null)
             {
-                _diamondsText.text = $"K.CƯƠNG: {StatManager.Instance.Diamonds:N0}";
+                _diamondsText.text = $"DIAMONDS: {StatManager.Instance.Diamonds:N0}";
             }
         }
 
@@ -112,9 +117,9 @@ namespace BerserkIdle.UI
         private void RefreshCombatLine()
         {
             if (_rageText == null || _hero == null) return;
-            string rage = _hero.IsBerserk ? "BERSERK!" : $"NỘ {Mathf.RoundToInt(_hero.RagePercent * 100f)}%";
-            string combo = _combat == null ? "" : _combat.ShowingFinisher ? "ĐÒN KẾT LIỄU!"
-                : $"LIÊN KÍCH {_combat.ComboHits}/{_combat.FinisherEvery}";
+            string rage = _hero.IsBerserk ? "BERSERK!" : $"RAGE {Mathf.RoundToInt(_hero.RagePercent * 100f)}%";
+            string combo = _combat == null ? "" : _combat.ShowingFinisher ? "FINISHER!"
+                : $"COMBO {_combat.ComboHits}/{_combat.FinisherEvery}";
             _rageText.text = rage + "   ·   " + combo;
         }
 

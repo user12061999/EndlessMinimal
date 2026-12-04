@@ -221,10 +221,233 @@ public static class CombatCaptureValidation
                 _waitFrame = Time.frameCount + 3;
                 return;
             }
-            Capture("combat-offline.png");
+            if (_phase == 12)
+            {
+                Capture("combat-offline.png");
+                UnityEngine.Object.FindObjectOfType<OfflineRewardPopupUI>().ClosePopup();
+                StageManager.Instance.LoadProgress(5, 0, false);
+                var stats = BerserkIdle.Stats.StatManager.Instance;
+                stats.AddGold(20000, false);
+                for (int i = 0; i < Companions.Count; i++) stats.TryTrainCompanion((CompanionRole)i);
+                UnityEngine.Object.FindObjectOfType<UIManager>().SwitchTab(NavTab.Party);
+                _phase = 13;
+                _waitFrame = Time.frameCount + 4;
+                return;
+            }
+            if (_phase == 13)
+            {
+                var party = UnityEngine.Object.FindObjectOfType<PartyTabUI>();
+                foreach (var label in party.GetComponentsInChildren<TextMeshProUGUI>())
+                {
+                    label.ForceMeshUpdate();
+                    if (label.isTextOverflowing) throw new Exception("Formation text overflows: " + label.text);
+                }
+                Capture("combat-party.png");
+                UnityEngine.Object.FindObjectOfType<UIManager>().SwitchTab(NavTab.Training);
+                var hero = UnityEngine.Object.FindObjectOfType<HeroController>();
+                var target = EnemyManager.Instance.SpawnEnemy(new Vector2(hero.transform.position.x + 2.5f, BattleLane.GroundY));
+                target.InitializeStats(100000, 1, 0);
+                hero.GetComponent<PartyManager>().Tick(0.01f);
+                hero.GetComponent<PartyManager>().Tick(0.12f);
+                _phase = 14;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 14)
+            {
+                Capture("combat-party-battle.png");
+                StageManager.Instance.LoadProgress(11, 0, false);
+                ClearCombatCosmetics();
+                _phase = 15;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 15)
+            {
+                CheckStageTitle(11);
+                Capture("combat-region-dusk.png");
+                StageManager.Instance.LoadProgress(21, 0, false);
+                _phase = 16;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 16)
+            {
+                CheckStageTitle(21);
+                Capture("combat-region-frost.png");
+                CheckLongStageTitle();
+                PrepareDashCapture(false);
+                _phase = 17;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 17)
+            {
+                Capture("combat-dash-trail.png");
+                PrepareDashCapture(true);
+                _phase = 18;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 18)
+            {
+                Capture("combat-berserk-trail.png");
+                var hero = UnityEngine.Object.FindObjectOfType<HeroController>();
+                hero.GetComponent<GhostTrail>().enabled = false;
+                var database = AssetDatabase.LoadAssetAtPath<BerserkIdle.Equipment.EquipmentDatabaseSO>(EquipmentCollectionBuilder.DatabasePath);
+                BerserkIdle.Stats.StatManager.Instance.EquipItem(database.GetItemById("collection_crossbow_001"));
+                hero.GetComponent<PartyManager>().Tick(0.3f);
+                _phase = 19;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 19)
+            {
+                Capture("combat-crossbow.png");
+                var database = AssetDatabase.LoadAssetAtPath<BerserkIdle.Equipment.EquipmentDatabaseSO>(EquipmentCollectionBuilder.DatabasePath);
+                BerserkIdle.Stats.StatManager.Instance.EquipItem(database.GetItemById("collection_mount_001"));
+                _phase = 20;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 20)
+            {
+                Capture("combat-mount.png");
+                var stats = BerserkIdle.Stats.StatManager.Instance;
+                stats.AddGold(10000, false);
+                stats.PurchaseUpgrades(BerserkIdle.Stats.TrainingStat.Attack, 10);
+                UnityEngine.Object.FindObjectOfType<UIManager>().SwitchTab(NavTab.Goals);
+                _phase = 21;
+                _waitFrame = Time.frameCount + 4;
+                return;
+            }
+            if (_phase == 21)
+            {
+                CheckGoalsLayout();
+                Capture("combat-goals-ready.png");
+                var goals = UnityEngine.Object.FindObjectOfType<GoalsTabUI>();
+                var claim = goals.ClaimButton(BerserkIdle.Stats.ExpeditionGoal.Training);
+                if (!claim.interactable) throw new Exception("The captured training milestone must be claimable.");
+                claim.onClick.Invoke();
+                _phase = 22;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 22)
+            {
+                CheckGoalsLayout();
+                Capture("combat-goals-claimed.png");
+                var stats = BerserkIdle.Stats.StatManager.Instance;
+                stats.AddGold(1000000, false);
+                UnityEngine.Object.FindObjectOfType<UIManager>().SwitchTab(NavTab.Inventory);
+                var inventory = UnityEngine.Object.FindObjectOfType<InventoryTabUI>();
+                inventory.ShowItemDetails(stats.Database.GetItemById("wp_iron_sword"));
+                _phase = 23;
+                _waitFrame = Time.frameCount + 4;
+                return;
+            }
+            if (_phase == 23)
+            {
+                CheckItemDetailsLayout();
+                Capture("combat-item-details.png");
+                var details = UnityEngine.Object.FindObjectOfType<EquipmentDetailsUI>();
+                ((Button)typeof(EquipmentDetailsUI).GetField("_enhanceBtn", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .GetValue(details)).onClick.Invoke();
+                _phase = 24;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 24)
+            {
+                CheckItemDetailsLayout();
+                Capture("combat-item-enhanced.png");
+                var details = UnityEngine.Object.FindObjectOfType<EquipmentDetailsUI>();
+                ((Button)typeof(EquipmentDetailsUI).GetField("_equipBtn", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .GetValue(details)).onClick.Invoke();
+                details.Close();
+                var inventory = UnityEngine.Object.FindObjectOfType<InventoryTabUI>();
+                inventory.GetComponent<ScrollRect>().verticalNormalizedPosition = 1f;
+                _phase = 25;
+                _waitFrame = Time.frameCount + 4;
+                return;
+            }
+            if (_phase == 25)
+            {
+                Capture("combat-equipment-enhancement.png");
+                var stats = BerserkIdle.Stats.StatManager.Instance;
+                typeof(BerserkIdle.Stats.StatManager).GetField("_gold", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .SetValue(stats, BerserkIdle.Core.BigDouble.Zero);
+                var inventory = UnityEngine.Object.FindObjectOfType<InventoryTabUI>();
+                inventory.ShowItemDetails(stats.Database.GetItemById("wp_iron_sword"));
+                _phase = 26;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 26)
+            {
+                CheckItemDetailsLayout();
+                Capture("combat-item-insufficient-gold.png");
+                var details = UnityEngine.Object.FindObjectOfType<EquipmentDetailsUI>();
+                var enhance = (Button)typeof(EquipmentDetailsUI).GetField("_enhanceBtn", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(details);
+                var stats = BerserkIdle.Stats.StatManager.Instance;
+                if (enhance.interactable || stats.TryEnhanceItem("wp_iron_sword")) throw new Exception("Insufficient gold must disable enhancement.");
+                stats.AddGold(1000000000, false);
+                while (stats.GetItemEnhancementLevel("wp_iron_sword") < BerserkIdle.Equipment.EquipmentEnhancement.MaxLevel)
+                    if (!stats.TryEnhanceItem("wp_iron_sword")) throw new Exception("The maximum enhancement capture could not be prepared.");
+                _phase = 27;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 27)
+            {
+                CheckItemDetailsLayout();
+                Capture("combat-item-max-enhancement.png");
+                var details = UnityEngine.Object.FindObjectOfType<EquipmentDetailsUI>();
+                if (((Button)typeof(EquipmentDetailsUI).GetField("_enhanceBtn", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(details)).interactable)
+                    throw new Exception("Maximum enhancement must disable further purchases.");
+                details.QualityButton(BerserkIdle.Equipment.Rarity.Rare).onClick.Invoke();
+                _phase = 28;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 28)
+            {
+                CheckItemDetailsLayout();
+                Capture("combat-weapon-quality-locked.png");
+                var stats = BerserkIdle.Stats.StatManager.Instance;
+                var details = UnityEngine.Object.FindObjectOfType<EquipmentDetailsUI>();
+                var rare = stats.Database.GetWeaponQuality("wp_iron_sword", BerserkIdle.Equipment.Rarity.Rare);
+                if (details.SelectedItemId != rare.itemId) throw new Exception("The Rare quality preview selected the wrong item.");
+                if (((Button)typeof(EquipmentDetailsUI).GetField("_equipBtn", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(details)).interactable)
+                    throw new Exception("An unowned quality must not be equippable.");
+                stats.AddOwnedItem(rare.itemId, 1);
+                stats.EquipItem(rare);
+                if (!stats.TryEnhanceItem(rare.itemId)) throw new Exception("Rare quality enhancement capture could not be prepared.");
+                _phase = 29;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 29)
+            {
+                CheckItemDetailsLayout();
+                Capture("combat-weapon-quality-rare.png");
+                var details = UnityEngine.Object.FindObjectOfType<EquipmentDetailsUI>();
+                details.QualityButton(BerserkIdle.Equipment.Rarity.Common).onClick.Invoke();
+                if (BerserkIdle.Stats.StatManager.Instance.GetItemEnhancementLevel(details.SelectedItemId) != 20)
+                    throw new Exception("Selecting another quality must retain the original quality's enhancement.");
+                details.Close();
+                var inventory = UnityEngine.Object.FindObjectOfType<InventoryTabUI>();
+                var filter = (Button)typeof(InventoryTabUI).GetField("_qualityFilterButton", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(inventory);
+                filter.onClick.Invoke();
+                filter.onClick.Invoke();
+                _phase = 30;
+                _waitFrame = Time.frameCount + 4;
+                return;
+            }
+            Capture("combat-inventory-quality-filter.png");
             SaveSystem.Instance.DeleteSave();
             SessionState.SetBool(RunningKey, false);
-            Debug.Log("CAPTURE VALIDATION PASSED: portrait training, stances, inventory scrolling, gacha rewards, boss, skill, enrage, elites, locked ground-target windup, impact, interrupt and offline screenshots rendered.");
+            Debug.Log("CAPTURE VALIDATION PASSED: portrait combat, stances, inventory, Gacha, party, regions, goals, enhancement, shared weapon qualities, locked previews and quality filtering rendered.");
             EditorApplication.Exit(0);
         }
         catch (Exception ex)
@@ -233,6 +456,81 @@ public static class CombatCaptureValidation
             Debug.LogException(ex);
             EditorApplication.Exit(1);
         }
+    }
+
+    private static void PrepareDashCapture(bool berserk)
+    {
+        var hero = UnityEngine.Object.FindObjectOfType<HeroController>();
+        var trail = hero.GetComponent<GhostTrail>();
+        trail.enabled = false;
+        trail.enabled = true;
+        trail.IsBerserk = berserk;
+        trail.IsEmitting = true;
+        for (int i = 0; i < 4; i++)
+        {
+            hero.transform.position += Vector3.right * 0.4f;
+            trail.Tick(0.04f);
+        }
+        trail.IsEmitting = false;
+        if (trail.ActiveGhostCount == 0 || trail.PooledGhostCount > GhostTrail.Capacity)
+            throw new Exception("Dash capture requires visible afterimages inside the pool capacity.");
+        var root = (GameObject)typeof(GhostTrail).GetField("_root", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(trail);
+        var sorting = root.GetComponent<SortingGroup>();
+        if (sorting == null || sorting.sortingOrder >= hero.GetComponent<SortingGroup>().sortingOrder)
+            throw new Exception("Captured afterimages must render behind the live character.");
+    }
+
+    private static void CheckGoalsLayout()
+    {
+        Canvas.ForceUpdateCanvases();
+        var goals = UnityEngine.Object.FindObjectOfType<GoalsTabUI>();
+        foreach (var label in goals.GetComponentsInChildren<TextMeshProUGUI>())
+        {
+            label.ForceMeshUpdate();
+            if (label.isTextOverflowing) throw new Exception("Goal text overflows: " + label.text);
+        }
+        var ui = UnityEngine.Object.FindObjectOfType<UIManager>();
+        foreach (string field in new[] { "_tabTrainingBtn", "_tabInventoryBtn", "_tabGachaBtn", "_tabPartyBtn", "_tabGoalsBtn" })
+        {
+            var button = (Button)typeof(UIManager).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(ui);
+            var label = button.GetComponentInChildren<TextMeshProUGUI>();
+            label.ForceMeshUpdate();
+            if (label.isTextOverflowing) throw new Exception("Navigation text overflows: " + label.text);
+        }
+    }
+
+    private static void CheckItemDetailsLayout()
+    {
+        Canvas.ForceUpdateCanvases();
+        var details = UnityEngine.Object.FindObjectOfType<EquipmentDetailsUI>();
+        if (details == null || !details.IsOpen) throw new Exception("The equipment detail modal must be visible.");
+        foreach (var label in details.GetComponentsInChildren<TextMeshProUGUI>())
+        {
+            label.ForceMeshUpdate();
+            if (label.isTextOverflowing) throw new Exception("Equipment details text overflows: " + label.name + " / " + label.text);
+        }
+    }
+
+    private static void CheckStageTitle(int stage)
+    {
+        var header = UnityEngine.Object.FindObjectOfType<TopHeaderUI>();
+        var title = (TextMeshProUGUI)new SerializedObject(header).FindProperty("_stageText").objectReferenceValue;
+        Canvas.ForceUpdateCanvases();
+        title.ForceMeshUpdate();
+        if (title.text != ExpeditionRegions.StageTitle(stage) || title.isTextOverflowing)
+            throw new Exception("The expedition title must match its stage and fit in the header: " + title.text);
+    }
+
+    private static void CheckLongStageTitle()
+    {
+        var header = UnityEngine.Object.FindObjectOfType<TopHeaderUI>();
+        var title = (TextMeshProUGUI)new SerializedObject(header).FindProperty("_stageText").objectReferenceValue;
+        header.SetStageText(ExpeditionRegions.StageTitle(int.MaxValue));
+        Canvas.ForceUpdateCanvases();
+        title.ForceMeshUpdate();
+        if (title.isTextOverflowing || title.textInfo.lineCount != 1)
+            throw new Exception("Long expedition titles must remain on one line inside the header: " + title.text);
+        header.SetStageText(ExpeditionRegions.StageTitle(StageManager.Instance.CurrentStage));
     }
 
     private static void CheckStanceLayout()

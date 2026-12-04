@@ -89,6 +89,7 @@ public static class SideScrollValidation
             }
             Check(ground.min.x < 9994f && ground.max.x > 10006f && Mathf.Abs(ground.max.y - BattleLane.GroundY) < 0.001f,
                 "Recycled terrain still covers the viewport and meets the actors' ground line");
+            ValidateRegions(world, stage, sceneryCount);
             Debug.Log($"SIDE SCROLL VALIDATION PASSED: {_assertions} assertions");
             EditorApplication.Exit(0);
         }
@@ -96,6 +97,46 @@ public static class SideScrollValidation
         {
             Debug.LogException(ex);
             EditorApplication.Exit(1);
+        }
+    }
+
+    private static void ValidateRegions(SideScrollBattlefield world, StageManager stage, int sceneryCount)
+    {
+        Check(ExpeditionRegions.RegionIndex(int.MinValue) == 0 && ExpeditionRegions.RegionIndex(0) == 0,
+            "Invalid stages use the first expedition region");
+        Check(ExpeditionRegions.RegionIndex(1) == 0 && ExpeditionRegions.RegionIndex(10) == 0
+            && ExpeditionRegions.RegionIndex(11) == 1 && ExpeditionRegions.RegionIndex(20) == 1
+            && ExpeditionRegions.RegionIndex(21) == 2 && ExpeditionRegions.RegionIndex(30) == 2
+            && ExpeditionRegions.RegionIndex(31) == 0,
+            "Regions change every ten stages and repeat after the third region");
+        Check(ExpeditionRegions.StageTitle(0) == "STAGE 1 — FRONTIER FOREST"
+            && ExpeditionRegions.StageTitle(11) == "STAGE 11 — DUSK FOREST"
+            && ExpeditionRegions.StageTitle(21) == "STAGE 21 — FROSTLANDS",
+            "Region titles describe the actual stage with a valid fallback");
+
+        stage.LoadProgress(11, 0, false);
+        Call(world, "Start");
+        CheckRegion(world, 11, "Scenery initializes from an already restored stage");
+        stage.LoadProgress(21, 0, false);
+        CheckRegion(world, 21, "Stage events update every scenery layer to the next region");
+        world.UpdateLayers(25000f);
+        world.EnsureEnvironment();
+        CheckRegion(world, 21, "Recycled scenery keeps its region after scrolling and repeated setup");
+        stage.LoadProgress(31, 0, false);
+        CheckRegion(world, 31, "Returning to the first region restores its original palette");
+        Check(world.GetComponentsInChildren<SpriteRenderer>().Length == sceneryCount,
+            "Region transitions reuse the existing scenery tiles");
+    }
+
+    private static void CheckRegion(SideScrollBattlefield world, int stage, string message)
+    {
+        ExpeditionRegion region = ExpeditionRegions.Get(stage);
+        foreach (var tile in world.GetComponentsInChildren<SpriteRenderer>())
+        {
+            Color expected = tile.sprite.name == "Sky" ? region.Sky : tile.sprite.name == "Mountains" ? region.Mountains
+                : tile.sprite.name == "Forest" ? region.Forest : region.Ground;
+            Check(tile.color == expected && tile.sprite == Resources.Load<Sprite>(region.SceneryFolder + tile.sprite.name),
+                message + ": " + tile.name);
         }
     }
 

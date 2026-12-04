@@ -1,5 +1,87 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
+--- !u!114 &-1594077344501494972
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b7f27c071ee39a146bac4a2e4fb79f2d, type: 3}
+  m_Name: collection_spear_008_quality_common
+  m_EditorClassIdentifier: 
+  itemId: collection_spear_008_quality_common
+  itemName: Spear 005 BrownRed
+  slot: 0
+  rarity: 0
+  qualitySource: {fileID: 11400000}
+  itemSprite: {fileID: 0}
+  categoryName: 
+  visualRootPath: 
+  visualParts: []
+  trailColor: {r: 0.75, g: 0.75, b: 0.75, a: 1}
+  slashVfxPrefab: {fileID: 0}
+  equipAtkBonus:
+    mantissa: 1.0000000447034836
+    exponent: 1
+  equipHpBonus:
+    mantissa: 1.0000000447034836
+    exponent: 1
+  equipCritRateBonus: 0.01
+  rageGainBonus: 0.025
+  aoeRadiusBonus: 0.02
+  bossDamageBonus: 0
+  damageReduction: 0
+  lifeSteal: 0
+  ownAtkBonus:
+    mantissa: 1
+    exponent: 0
+  ownHpBonus:
+    mantissa: 5
+    exponent: 0
+--- !u!114 &-1478921606214438910
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b7f27c071ee39a146bac4a2e4fb79f2d, type: 3}
+  m_Name: collection_spear_008_quality_epic
+  m_EditorClassIdentifier: 
+  itemId: collection_spear_008_quality_epic
+  itemName: Spear 005 BrownRed
+  slot: 0
+  rarity: 2
+  qualitySource: {fileID: 11400000}
+  itemSprite: {fileID: 0}
+  categoryName: 
+  visualRootPath: 
+  visualParts: []
+  trailColor: {r: 0.7, g: 0.3, b: 0.95, a: 1}
+  slashVfxPrefab: {fileID: 0}
+  equipAtkBonus:
+    mantissa: 2.5000000596046448
+    exponent: 1
+  equipHpBonus:
+    mantissa: 2.5000000596046448
+    exponent: 1
+  equipCritRateBonus: 0.02
+  rageGainBonus: 0.075
+  aoeRadiusBonus: 0.06
+  bossDamageBonus: 0
+  damageReduction: 0
+  lifeSteal: 0
+  ownAtkBonus:
+    mantissa: 3
+    exponent: 0
+  ownHpBonus:
+    mantissa: 1.5
+    exponent: 1
 --- !u!114 &11400000
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -16,6 +98,7 @@ MonoBehaviour:
   itemName: Spear 005 BrownRed
   slot: 0
   rarity: 1
+  qualitySource: {fileID: 0}
   itemSprite: {fileID: 21300000, guid: 37f2062abde0ad844b38917774354ef6, type: 3}
   categoryName: Spear
   visualRootPath: HandRight/Spear
@@ -41,4 +124,86 @@ MonoBehaviour:
     exponent: 0
   ownHpBonus:
     mantissa: 1
+    exponent: 1
+--- !u!114 &4608876663876114581
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b7f27c071ee39a146bac4a2e4fb79f2d, type: 3}
+  m_Name: collection_spear_008_quality_mythic
+  m_EditorClassIdentifier: 
+  itemId: collection_spear_008_quality_mythic
+  itemName: Spear 005 BrownRed
+  slot: 0
+  rarity: 4
+  qualitySource: {fileID: 11400000}
+  itemSprite: {fileID: 0}
+  categoryName: 
+  visualRootPath: 
+  visualParts: []
+  trailColor: {r: 1, g: 0.15, b: 0.3, a: 1}
+  slashVfxPrefab: {fileID: 0}
+  equipAtkBonus:
+    mantissa: 4.000000178813934
+    exponent: 1
+  equipHpBonus:
+    mantissa: 4.000000178813934
+    exponent: 1
+  equipCritRateBonus: 0.03
+  rageGainBonus: 0.125
+  aoeRadiusBonus: 0.099999994
+  bossDamageBonus: 0
+  damageReduction: 0
+  lifeSteal: 0
+  ownAtkBonus:
+    mantissa: 5
+    exponent: 0
+  ownHpBonus:
+    mantissa: 2.5
+    exponent: 1
+--- !u!114 &7409318804471612702
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b7f27c071ee39a146bac4a2e4fb79f2d, type: 3}
+  m_Name: collection_spear_008_quality_legendary
+  m_EditorClassIdentifier: 
+  itemId: collection_spear_008_quality_legendary
+  itemName: Spear 005 BrownRed
+  slot: 0
+  rarity: 3
+  qualitySource: {fileID: 11400000}
+  itemSprite: {fileID: 0}
+  categoryName: 
+  visualRootPath: 
+  visualParts: []
+  trailColor: {r: 1, g: 0.65, b: 0.1, a: 1}
+  slashVfxPrefab: {fileID: 0}
+  equipAtkBonus:
+    mantissa: 3.249999910593033
+    exponent: 1
+  equipHpBonus:
+    mantissa: 3.249999910593033
+    exponent: 1
+  equipCritRateBonus: 0.024999999
+  rageGainBonus: 0.1
+  aoeRadiusBonus: 0.08
+  bossDamageBonus: 0
+  damageReduction: 0
+  lifeSteal: 0
+  ownAtkBonus:
+    mantissa: 4
+    exponent: 0
+  ownHpBonus:
+    mantissa: 2
     exponent: 1

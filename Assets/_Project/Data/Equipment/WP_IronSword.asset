@@ -1,5 +1,46 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
+--- !u!114 &-281820951412857536
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b7f27c071ee39a146bac4a2e4fb79f2d, type: 3}
+  m_Name: wp_iron_sword_quality_legendary
+  m_EditorClassIdentifier: 
+  itemId: wp_iron_sword_quality_legendary
+  itemName: Iron Broadsword
+  slot: 0
+  rarity: 3
+  qualitySource: {fileID: 11400000}
+  itemSprite: {fileID: 0}
+  categoryName: 
+  visualRootPath: 
+  visualParts: []
+  trailColor: {r: 1, g: 0.65, b: 0.1, a: 1}
+  slashVfxPrefab: {fileID: 0}
+  equipAtkBonus:
+    mantissa: 4.875
+    exponent: 1
+  equipHpBonus:
+    mantissa: 1.625
+    exponent: 2
+  equipCritRateBonus: 0.035
+  rageGainBonus: 1.2
+  aoeRadiusBonus: 0.8
+  bossDamageBonus: 0
+  damageReduction: 0
+  lifeSteal: 0
+  ownAtkBonus:
+    mantissa: 8
+    exponent: 0
+  ownHpBonus:
+    mantissa: 4
+    exponent: 1
 --- !u!114 &11400000
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -16,7 +57,11 @@ MonoBehaviour:
   itemName: Iron Broadsword
   slot: 0
   rarity: 0
+  qualitySource: {fileID: 0}
   itemSprite: {fileID: 21300000, guid: 86479e8d2fed39d41a7a725cf9be7350, type: 3}
+  categoryName: 
+  visualRootPath: 
+  visualParts: []
   trailColor: {r: 0.9, g: 0.9, b: 0.9, a: 0.8}
   slashVfxPrefab: {fileID: 0}
   equipAtkBonus:
@@ -36,4 +81,127 @@ MonoBehaviour:
     exponent: 0
   ownHpBonus:
     mantissa: 1
+    exponent: 1
+--- !u!114 &826204044974162896
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b7f27c071ee39a146bac4a2e4fb79f2d, type: 3}
+  m_Name: wp_iron_sword_quality_epic
+  m_EditorClassIdentifier: 
+  itemId: wp_iron_sword_quality_epic
+  itemName: Iron Broadsword
+  slot: 0
+  rarity: 2
+  qualitySource: {fileID: 11400000}
+  itemSprite: {fileID: 0}
+  categoryName: 
+  visualRootPath: 
+  visualParts: []
+  trailColor: {r: 0.7, g: 0.3, b: 0.95, a: 1}
+  slashVfxPrefab: {fileID: 0}
+  equipAtkBonus:
+    mantissa: 3.75
+    exponent: 1
+  equipHpBonus:
+    mantissa: 1.25
+    exponent: 2
+  equipCritRateBonus: 0.03
+  rageGainBonus: 0.90000004
+  aoeRadiusBonus: 0.6
+  bossDamageBonus: 0
+  damageReduction: 0
+  lifeSteal: 0
+  ownAtkBonus:
+    mantissa: 6
+    exponent: 0
+  ownHpBonus:
+    mantissa: 3
+    exponent: 1
+--- !u!114 &6111202088208985122
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b7f27c071ee39a146bac4a2e4fb79f2d, type: 3}
+  m_Name: wp_iron_sword_quality_rare
+  m_EditorClassIdentifier: 
+  itemId: wp_iron_sword_quality_rare
+  itemName: Iron Broadsword
+  slot: 0
+  rarity: 1
+  qualitySource: {fileID: 11400000}
+  itemSprite: {fileID: 0}
+  categoryName: 
+  visualRootPath: 
+  visualParts: []
+  trailColor: {r: 0.2, g: 0.6, b: 1, a: 1}
+  slashVfxPrefab: {fileID: 0}
+  equipAtkBonus:
+    mantissa: 2.625
+    exponent: 1
+  equipHpBonus:
+    mantissa: 8.75
+    exponent: 1
+  equipCritRateBonus: 0.024999999
+  rageGainBonus: 0.6
+  aoeRadiusBonus: 0.4
+  bossDamageBonus: 0
+  damageReduction: 0
+  lifeSteal: 0
+  ownAtkBonus:
+    mantissa: 4
+    exponent: 0
+  ownHpBonus:
+    mantissa: 2
+    exponent: 1
+--- !u!114 &8747262747632782274
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b7f27c071ee39a146bac4a2e4fb79f2d, type: 3}
+  m_Name: wp_iron_sword_quality_mythic
+  m_EditorClassIdentifier: 
+  itemId: wp_iron_sword_quality_mythic
+  itemName: Iron Broadsword
+  slot: 0
+  rarity: 4
+  qualitySource: {fileID: 11400000}
+  itemSprite: {fileID: 0}
+  categoryName: 
+  visualRootPath: 
+  visualParts: []
+  trailColor: {r: 1, g: 0.15, b: 0.3, a: 1}
+  slashVfxPrefab: {fileID: 0}
+  equipAtkBonus:
+    mantissa: 6
+    exponent: 1
+  equipHpBonus:
+    mantissa: 2
+    exponent: 2
+  equipCritRateBonus: 0.04
+  rageGainBonus: 1.5
+  aoeRadiusBonus: 1
+  bossDamageBonus: 0
+  damageReduction: 0
+  lifeSteal: 0
+  ownAtkBonus:
+    mantissa: 1
+    exponent: 1
+  ownHpBonus:
+    mantissa: 5
     exponent: 1

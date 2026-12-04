@@ -47,7 +47,7 @@ namespace BerserkIdle.Editor
 
             EditorGUILayout.LabelField("2D Mob Sprite Sheet Baker", EditorStyles.boldLabel);
             EditorGUILayout.HelpBox(
-                "Chuyển đổi Prefab nhiều Transform & Animator thành 1 Sprite Sheet duy nhất + SimpleSpriteAnimator để tối ưu 60 FPS với 100+ quái.",
+                "Bake a prefab with multiple Transforms and Animators into a single sprite sheet with SimpleSpriteAnimator, optimized for 100+ enemies at 60 FPS.",
                 MessageType.Info
             );
 
@@ -131,14 +131,14 @@ namespace BerserkIdle.Editor
         {
             if (_characterPrefab == null)
             {
-                EditorUtility.DisplayDialog("Lỗi", "Vui lòng chọn Character Prefab!", "OK");
+                EditorUtility.DisplayDialog("Error", "Please select a character prefab.", "OK");
                 return;
             }
 
             var validClips = _animationClips.Where(c => c != null).Distinct().ToList();
             if (validClips.Count == 0)
             {
-                EditorUtility.DisplayDialog("Lỗi", "Vui lòng thêm ít nhất 1 AnimationClip hợp lệ!", "OK");
+                EditorUtility.DisplayDialog("Error", "Please add at least one valid animation clip.", "OK");
                 return;
             }
 
@@ -150,14 +150,14 @@ namespace BerserkIdle.Editor
 
             try
             {
-                EditorUtility.DisplayProgressBar("Baking Sprite Sheet", "Khởi tạo nhân vật & camera...", 0.1f);
+                EditorUtility.DisplayProgressBar("Baking Sprite Sheet", "Setting up the character and camera...", 0.1f);
                 ExecuteBake(_characterPrefab, validClips, _enemyName, _outputFolder, _frameResolution, _bakeFrameRate, _cameraOrthographicSize, _cameraOffset, _spritePivot, _generateMobPrefab);
-                EditorUtility.DisplayDialog("Thành công", $"Đã bake thành công Sprite Sheet cho {_enemyName} vào thư mục:\n{_outputFolder}", "OK");
+                EditorUtility.DisplayDialog("Success", $"Sprite sheet for {_enemyName} baked successfully to:\n{_outputFolder}", "OK");
             }
             catch (Exception ex)
             {
-                Debug.LogError($"[EnemyBakerWindow] Lỗi khi bake: {ex.Message}\n{ex.StackTrace}");
-                EditorUtility.DisplayDialog("Lỗi", $"Bake thất bại: {ex.Message}", "OK");
+                Debug.LogError($"[EnemyBakerWindow] Bake error: {ex.Message}\n{ex.StackTrace}");
+                EditorUtility.DisplayDialog("Error", $"Bake failed: {ex.Message}", "OK");
             }
             finally
             {

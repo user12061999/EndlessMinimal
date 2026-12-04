@@ -110,23 +110,23 @@ namespace BerserkIdle.UI
                 if (_trackedBoss != null && !_trackedBoss.IsDead)
                 {
                     if (_trackedBoss.IsWindingUp && !_windupShown)
-                        ShowMessage("ĐỊA CHẤN! Dùng Sấm Sét / Gầm Thét để ngắt chiêu.", new Color(1f, 0.55f, 0.3f));
+                        ShowMessage("GROUND SLAM! Use Thunder Strike / Berserk Roar to interrupt.", new Color(1f, 0.55f, 0.3f));
                     _windupShown = _trackedBoss.IsWindingUp;
                     if (_trackedBoss.InterruptCount > _observedInterrupts)
                     {
                         _observedInterrupts = _trackedBoss.InterruptCount;
-                        ShowMessage("PHÁ CHIÊU! Boss nhận thêm 35% sát thương trong 3 giây.", new Color(1f, 0.85f, 0.3f));
+                        ShowMessage("INTERRUPTED! Boss takes 35% more damage for 3s.", new Color(1f, 0.85f, 0.3f));
                     }
                     if (_trackedBoss.IsEnraged && !_enrageShown)
                     {
                         _enrageShown = true;
-                        if (_bossNameText != null) _bossNameText.text = $"TRÙM ẢI {sm.CurrentStage} - CUỒNG NỘ!";
-                        ShowMessage("BOSS CUỒNG NỘ! Tốc đánh tăng 50% — dùng kỹ năng để kết liễu!", new Color(1f, 0.45f, 0.25f));
+                        if (_bossNameText != null) _bossNameText.text = $"STAGE {sm.CurrentStage} BOSS - ENRAGED!";
+                        ShowMessage("BOSS ENRAGED! Attack speed +50% — finish it with skills!", new Color(1f, 0.45f, 0.25f));
                     }
                     if (_bossNameText != null)
-                        _bossNameText.text = _trackedBoss.IsWindingUp ? $"ĐỊA CHẤN {_trackedBoss.WindupRemaining:F1}s — VỊ TRÍ ĐÃ KHÓA"
-                            : _trackedBoss.VulnerabilityRemaining > 0f ? $"TRÙM ẢI {sm.CurrentStage} — SUY YẾU +{_trackedBoss.VulnerabilityBonus:P0}"
-                            : _trackedBoss.IsEnraged ? $"TRÙM ẢI {sm.CurrentStage} — CUỒNG NỘ!" : $"TRÙM ẢI {sm.CurrentStage} — ĐẠI CHIẾN BINH";
+                        _bossNameText.text = _trackedBoss.IsWindingUp ? $"GROUND SLAM {_trackedBoss.WindupRemaining:F1}s — TARGET LOCKED"
+                            : _trackedBoss.VulnerabilityRemaining > 0f ? $"STAGE {sm.CurrentStage} BOSS — EXPOSED +{_trackedBoss.VulnerabilityBonus:P0}"
+                            : _trackedBoss.IsEnraged ? $"STAGE {sm.CurrentStage} BOSS — ENRAGED!" : $"STAGE {sm.CurrentStage} BOSS — WARLORD";
                     if (_trackedBoss.MaxHp > 0 && _bossHpSlider != null)
                     {
                         _bossHpSlider.value = Mathf.Clamp01((float)(_trackedBoss.CurrentHp / _trackedBoss.MaxHp));
@@ -143,7 +143,7 @@ namespace BerserkIdle.UI
         {
             if (_waveProgressText != null)
             {
-                _waveProgressText.text = current >= target ? "BOSS ĐÃ SẴN SÀNG — CÓ THỂ TIẾP TỤC FARM" : $"QUÁI THƯỜNG: {current} / {target}";
+                _waveProgressText.text = current >= target ? "BOSS READY — YOU CAN KEEP FARMING" : $"MONSTERS: {current} / {target}";
             }
             RefreshControls();
             if (_waveProgressBar != null && target > 0)
@@ -164,9 +164,9 @@ namespace BerserkIdle.UI
 
             if (_bossNameText != null)
             {
-                _bossNameText.text = $"TRÙM ẢI {stage} - ĐẠI CHIẾN BINH";
+                _bossNameText.text = $"STAGE {stage} BOSS - WARLORD";
             }
-            ShowMessage($"TRÙM ẢI {stage} XUẤT HIỆN!", new Color(1f, 0.75f, 0.25f));
+            ShowMessage($"STAGE {stage} BOSS APPEARS!", new Color(1f, 0.75f, 0.25f));
             RefreshControls();
         }
 
@@ -177,24 +177,24 @@ namespace BerserkIdle.UI
             if (_bossPanel != null) _bossPanel.SetActive(false);
             if (_waveProgressPanel != null) _waveProgressPanel.SetActive(true);
             if (isVictory)
-                ShowMessage($"THẮNG ẢI {stage}! +{BigNumberFormatter.Format(_stage.LastVictoryGold)} VÀNG  +{_stage.LastVictoryDiamonds} K.CƯƠNG", new Color(0.45f, 1f, 0.6f));
+                ShowMessage($"STAGE {stage} VICTORY! +{BigNumberFormatter.Format(_stage.LastVictoryGold)} GOLD  +{_stage.LastVictoryDiamonds} DIAMONDS", new Color(0.45f, 1f, 0.6f));
             else
-                ShowMessage(_stage.LastDefeatReason == "timeout" ? "HẾT GIỜ! Nâng ATK rồi thử lại boss."
-                    : _stage.LastDefeatReason == "hero_death" ? "THẤT BẠI! Nâng HP hoặc trang bị rồi thử lại."
-                    : "Chưa thể gọi boss. Tiếp tục farm để chuẩn bị.", new Color(1f, 0.55f, 0.4f));
+                ShowMessage(_stage.LastDefeatReason == "timeout" ? "TIME UP! Upgrade ATK and challenge the boss again."
+                    : _stage.LastDefeatReason == "hero_death" ? "DEFEAT! Upgrade HP or equipment and try again."
+                    : "Boss not ready. Keep farming to prepare.", new Color(1f, 0.55f, 0.4f));
             RefreshControls();
         }
 
         private void HandleHeroDied()
         {
             if (_stage == null || _stage.State != StageState.BossFight)
-                ShowMessage("ĐANG HỒI SINH — nâng HP để trụ lâu hơn.", new Color(1f, 0.65f, 0.45f));
+                ShowMessage("RESPAWNING — upgrade HP to survive longer.", new Color(1f, 0.65f, 0.45f));
         }
 
         private void HandleEliteSpawned(EnemyController elite)
         {
             if (elite == null || _messageTimer > 0f) return;
-            ShowMessage($"TINH ANH {elite.AffixName}: {elite.AffixDescription}\nThưởng x4 vàng và +2 kim cương", new Color(0.65f, 0.9f, 1f));
+            ShowMessage($"{elite.AffixName} ELITE: {elite.AffixDescription}\nRewards: x4 gold and +2 diamonds", new Color(0.65f, 0.9f, 1f));
         }
 
         private void HandleStageChanged(int stage)
@@ -231,13 +231,13 @@ namespace BerserkIdle.UI
             if (_stage == null) return;
             bool dead = _hero != null && _hero.IsDead;
             if (_autoBossText != null)
-                _autoBossText.text = _stage.AutoChallengeBoss ? "AUTO BOSS: BẬT" : "CHẾ ĐỘ: FARM";
+                _autoBossText.text = _stage.AutoChallengeBoss ? "AUTO BOSS: ON" : "MODE: FARM";
             if (_challengeBossBtn != null)
                 _challengeBossBtn.interactable = _stage.IsBossReady && !dead;
             if (_challengeBossText != null)
-                _challengeBossText.text = dead ? $"HỒI SINH: {_hero.RespawnRemaining:F1}s"
-                    : _stage.State == StageState.BossFight ? "ĐANG ĐÁNH BOSS"
-                    : _stage.IsBossReady ? "ĐÁNH BOSS" : $"CHUẨN BỊ: {_stage.KillsInCurrentWave}/{_stage.KillsRequiredForBoss}";
+                _challengeBossText.text = dead ? $"RESPAWN: {_hero.RespawnRemaining:F1}s"
+                    : _stage.State == StageState.BossFight ? "BOSS FIGHT"
+                    : _stage.IsBossReady ? "CHALLENGE BOSS" : $"PREPARING: {_stage.KillsInCurrentWave}/{_stage.KillsRequiredForBoss}";
         }
 
         private void ShowMessage(string message, Color color)

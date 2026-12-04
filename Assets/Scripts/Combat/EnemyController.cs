@@ -77,18 +77,19 @@ namespace BerserkIdle.Combat
         public Vector2 HeavyAttackCenter => _heavyAttackCenter;
         public int InterruptCount { get; private set; }
         public int HeavyAttacksExecuted { get; private set; }
+        public uint SpawnVersion { get; private set; }
         public float VulnerabilityRemaining => _vulnerabilityTimer;
         public float VulnerabilityBonus => _vulnerabilityTimer > 0f ? _vulnerabilityBonus : 0f;
         public float DamageTakenMultiplier => (IsElite && _eliteAffix == EliteAffix.Armored ? 0.65f : 1f)
             * (1f + VulnerabilityBonus);
         public float GoldRewardMultiplier => MobGoldMultiplier * (IsElite ? 4f : 1f);
         public int DiamondReward => IsElite ? 2 : 0;
-        public string AffixName => _eliteAffix == EliteAffix.Armored ? "THIẾT GIÁP"
-            : _eliteAffix == EliteAffix.Frenzied ? "CUỒNG BẠO"
-            : _eliteAffix == EliteAffix.Regenerating ? "TÁI SINH" : "";
-        public string AffixDescription => _eliteAffix == EliteAffix.Armored ? "Giảm 35% sát thương nhận vào"
-            : _eliteAffix == EliteAffix.Frenzied ? "Di chuyển và tấn công nhanh hơn"
-            : _eliteAffix == EliteAffix.Regenerating ? "Hồi máu; dùng suy yếu hoặc choáng để chặn" : "";
+        public string AffixName => _eliteAffix == EliteAffix.Armored ? "ARMORED"
+            : _eliteAffix == EliteAffix.Frenzied ? "FRENZIED"
+            : _eliteAffix == EliteAffix.Regenerating ? "REGENERATING" : "";
+        public string AffixDescription => _eliteAffix == EliteAffix.Armored ? "Takes 35% less damage"
+            : _eliteAffix == EliteAffix.Frenzied ? "Moves and attacks faster"
+            : _eliteAffix == EliteAffix.Regenerating ? "Regenerates HP; expose or stun to stop healing" : "";
 
         public void SetBoss(bool boss)
         {
@@ -387,6 +388,7 @@ namespace BerserkIdle.Combat
 
         public void OnSpawn()
         {
+            SpawnVersion++;
             EnsureInitialized();
             IsBoss = false;
             IsEnraged = false;

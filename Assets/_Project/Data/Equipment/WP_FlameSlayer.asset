@@ -16,7 +16,11 @@ MonoBehaviour:
   itemName: Flame Slayer
   slot: 0
   rarity: 3
+  qualitySource: {fileID: 0}
   itemSprite: {fileID: 21300000, guid: 0669a727285fd7a41b589fc6f053ef48, type: 3}
+  categoryName: 
+  visualRootPath: 
+  visualParts: []
   trailColor: {r: 1, g: 0.35, b: 0.05, a: 0.9}
   slashVfxPrefab: {fileID: 0}
   equipAtkBonus:
@@ -37,3 +41,167 @@ MonoBehaviour:
   ownHpBonus:
     mantissa: 1
     exponent: 1
+--- !u!114 &411006345263908868
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b7f27c071ee39a146bac4a2e4fb79f2d, type: 3}
+  m_Name: wp_flame_slayer_quality_mythic
+  m_EditorClassIdentifier: 
+  itemId: wp_flame_slayer_quality_mythic
+  itemName: Flame Slayer
+  slot: 0
+  rarity: 4
+  qualitySource: {fileID: 11400000}
+  itemSprite: {fileID: 0}
+  categoryName: 
+  visualRootPath: 
+  visualParts: []
+  trailColor: {r: 1, g: 0.15, b: 0.3, a: 1}
+  slashVfxPrefab: {fileID: 0}
+  equipAtkBonus:
+    mantissa: 1.476923131942749
+    exponent: 2
+  equipHpBonus:
+    mantissa: 6.153846383094788
+    exponent: 1
+  equipCritRateBonus: 0.105000004
+  rageGainBonus: 0
+  aoeRadiusBonus: 0
+  bossDamageBonus: 0.5
+  damageReduction: 0
+  lifeSteal: 0.037499998
+  ownAtkBonus:
+    mantissa: 2.5
+    exponent: 1
+  ownHpBonus:
+    mantissa: 1.25
+    exponent: 1
+--- !u!114 &1108779178974667216
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b7f27c071ee39a146bac4a2e4fb79f2d, type: 3}
+  m_Name: wp_flame_slayer_quality_epic
+  m_EditorClassIdentifier: 
+  itemId: wp_flame_slayer_quality_epic
+  itemName: Flame Slayer
+  slot: 0
+  rarity: 2
+  qualitySource: {fileID: 11400000}
+  itemSprite: {fileID: 0}
+  categoryName: 
+  visualRootPath: 
+  visualParts: []
+  trailColor: {r: 0.7, g: 0.3, b: 0.95, a: 1}
+  slashVfxPrefab: {fileID: 0}
+  equipAtkBonus:
+    mantissa: 9.230769395828247
+    exponent: 1
+  equipHpBonus:
+    mantissa: 3.8461539149284363
+    exponent: 1
+  equipCritRateBonus: 0.095
+  rageGainBonus: 0
+  aoeRadiusBonus: 0
+  bossDamageBonus: 0.3
+  damageReduction: 0
+  lifeSteal: 0.022499999
+  ownAtkBonus:
+    mantissa: 1.5
+    exponent: 1
+  ownHpBonus:
+    mantissa: 7.5
+    exponent: 0
+--- !u!114 &2899930723102468017
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b7f27c071ee39a146bac4a2e4fb79f2d, type: 3}
+  m_Name: wp_flame_slayer_quality_common
+  m_EditorClassIdentifier: 
+  itemId: wp_flame_slayer_quality_common
+  itemName: Flame Slayer
+  slot: 0
+  rarity: 0
+  qualitySource: {fileID: 11400000}
+  itemSprite: {fileID: 0}
+  categoryName: 
+  visualRootPath: 
+  visualParts: []
+  trailColor: {r: 0.75, g: 0.75, b: 0.75, a: 1}
+  slashVfxPrefab: {fileID: 0}
+  equipAtkBonus:
+    mantissa: 3.6923078298568726
+    exponent: 1
+  equipHpBonus:
+    mantissa: 1.538461595773697
+    exponent: 1
+  equipCritRateBonus: 0.085
+  rageGainBonus: 0
+  aoeRadiusBonus: 0
+  bossDamageBonus: 0.1
+  damageReduction: 0
+  lifeSteal: 0.0075
+  ownAtkBonus:
+    mantissa: 5
+    exponent: 0
+  ownHpBonus:
+    mantissa: 2.5
+    exponent: 0
+--- !u!114 &6779800853357121071
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b7f27c071ee39a146bac4a2e4fb79f2d, type: 3}
+  m_Name: wp_flame_slayer_quality_rare
+  m_EditorClassIdentifier: 
+  itemId: wp_flame_slayer_quality_rare
+  itemName: Flame Slayer
+  slot: 0
+  rarity: 1
+  qualitySource: {fileID: 11400000}
+  itemSprite: {fileID: 0}
+  categoryName: 
+  visualRootPath: 
+  visualParts: []
+  trailColor: {r: 0.2, g: 0.6, b: 1, a: 1}
+  slashVfxPrefab: {fileID: 0}
+  equipAtkBonus:
+    mantissa: 6.461538791656494
+    exponent: 1
+  equipHpBonus:
+    mantissa: 2.6923078298568726
+    exponent: 1
+  equipCritRateBonus: 0.09
+  rageGainBonus: 0
+  aoeRadiusBonus: 0
+  bossDamageBonus: 0.2
+  damageReduction: 0
+  lifeSteal: 0.015
+  ownAtkBonus:
+    mantissa: 1
+    exponent: 1
+  ownHpBonus:
+    mantissa: 5
+    exponent: 0

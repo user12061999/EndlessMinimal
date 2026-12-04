@@ -19,12 +19,35 @@ public static class CombatSceneValidation
         try
         {
             var scene = EditorSceneManager.OpenScene(CombatDemoSetup.ScenePath);
+            var runtimeCompanion = new GameObject("Ranger(Clone)", typeof(CompanionController));
+            var runtimePartyPanel = new GameObject("PartyPanel", typeof(RectTransform), typeof(PartyTabUI));
+            var savedUI = new SerializedObject(UnityEngine.Object.FindObjectOfType<UIManager>());
+            var trainingTab = (Button)savedUI.FindProperty("_tabTrainingBtn").objectReferenceValue;
+            var runtimePartyTab = UnityEngine.Object.Instantiate(trainingTab, trainingTab.transform.parent);
+            runtimePartyTab.name = "TabParty";
+            var runtimeGoalsPanel = new GameObject("GoalsPanel", typeof(RectTransform), typeof(GoalsTabUI));
+            var runtimeGoalsTab = UnityEngine.Object.Instantiate(trainingTab, trainingTab.transform.parent);
+            runtimeGoalsTab.name = "TabGoals";
+            var runtimeItemDetails = new GameObject("EquipmentDetailsPopup", typeof(RectTransform), typeof(EquipmentDetailsUI));
+            var effectOwner = new GameObject("Saved Effects", typeof(SkillVisuals));
+            var runtimePulse = new GameObject("Skill Pulse 0", typeof(LineRenderer));
+            runtimePulse.transform.SetParent(effectOwner.transform, false);
+            var oldGhost = new GameObject("GhostFrame", typeof(SpriteRenderer));
             int removed = CombatDemoSetup.Prepare(scene);
+            if (runtimeCompanion != null || runtimePartyPanel != null || runtimePartyTab != null || runtimeGoalsPanel != null
+                || runtimeGoalsTab != null || runtimeItemDetails != null || runtimePulse != null || oldGhost != null || removed < 8)
+                throw new Exception("Scene preparation must remove saved runtime companions, formation/goals controls, skill pulses and afterimages.");
+            if (effectOwner == null) throw new Exception("Cleaning skill pulses must preserve their owning gameplay object.");
+            UnityEngine.Object.DestroyImmediate(effectOwner);
             int secondPass = CombatDemoSetup.Prepare(scene);
             if (secondPass != 0) throw new Exception("Scene preparation must be idempotent.");
             var roots = scene.GetRootGameObjects();
             var objects = roots.SelectMany(root => root.GetComponentsInChildren<Transform>(true)).ToArray();
             if (objects.Any(tr => tr.name.EndsWith("(Clone)"))) throw new Exception("Saved gameplay clones remain.");
+            if (objects.Any(tr => tr.GetComponent<CompanionController>() != null || tr.GetComponent<PartyTabUI>() != null
+                || tr.GetComponent<GoalsTabUI>() != null || tr.GetComponent<EquipmentDetailsUI>() != null
+                || tr.name == "TabParty" || tr.name == "TabGoals"))
+                throw new Exception("Runtime formation/goals objects must be recreated once on play, not stored in the scene.");
             foreach (var tr in objects)
                 if (GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(tr.gameObject) > 0)
                     throw new Exception("Missing script: " + tr.name);
@@ -88,15 +111,29 @@ public static class CombatSceneValidation
                 || equipmentDatabase.items.Any(item => item == null || string.IsNullOrEmpty(item.itemId))
                 || equipmentDatabase.items.Select(item => item.itemId).Distinct(StringComparer.OrdinalIgnoreCase).Count() != equipmentDatabase.items.Count
                 || equipmentDatabase.items.Where(item => item.itemId.StartsWith("collection_", StringComparison.Ordinal))
-                    .Any(item => string.IsNullOrEmpty(item.visualRootPath) || item.visualRootPath.StartsWith("Rider/", StringComparison.Ordinal)
-                        || item.visualParts == null || item.visualParts.Length == 0
-                        || item.visualParts.Any(part => part == null || string.IsNullOrEmpty(part.rendererPath)
+                    .Any(item => string.IsNullOrEmpty(item.VisualRootPath) || item.VisualRootPath.StartsWith("Rider/", StringComparison.Ordinal)
+                        || item.VisualParts.Length == 0
+                        || item.VisualParts.Any(part => part == null || string.IsNullOrEmpty(part.rendererPath)
                             || part.rendererPath.StartsWith("Rider/", StringComparison.Ordinal))))
                 throw new Exception("The full equipment library must contain every sprite variant with a working character visual.");
             string[] rootCategories = { "helmet", "armor", "shield", "offhand", "mount" };
             foreach (string category in rootCategories)
                 if (!equipmentDatabase.items.Any(item => item.itemId.StartsWith("collection_" + category + "_", StringComparison.Ordinal)))
                     throw new Exception("Root-relative equipment category was skipped: " + category);
+            for (int i = 0; i < Companions.Count; i++)
+            {
+                var role = (CompanionRole)i;
+                var companion = Resources.Load<CompanionController>("Party/" + role);
+                if (companion == null) throw new Exception("Missing deployable companion prefab: " + role);
+                RequireReference(companion, "_weapon");
+                RequireReference(companion, "_headgear");
+                RequireReference(companion, "_outfit");
+                RequireReference(companion, "_animator");
+                var animator = companion.GetComponentInChildren<Animator>();
+                if (animator == null || animator.runtimeAnimatorController == null
+                    || companion.GetComponent<BerserkIdle.Equipment.HeroEquipmentView>() == null)
+                    throw new Exception("Companion needs an animated equipment view: " + role);
+            }
             var cardPrefab = AssetDatabase.LoadAssetAtPath<ItemCardUI>("Assets/_Project/Prefabs/ItemCard.prefab");
             if (cardPrefab == null || GetTransform(cardPrefab, "_nameText").GetComponent<RectTransform>().rect.width < 400f
                 || GetTransform(cardPrefab, "_statText").GetComponent<RectTransform>().rect.height < 100f)
@@ -119,8 +156,8 @@ public static class CombatSceneValidation
                 if (Mathf.Abs(firstWalk.pivot.y / firstWalk.rect.height - expectedPivot) > 0.001f)
                     throw new Exception(enemy + " must use its visible feet as the side-view ground pivot.");
             }
-            if (!TMP_Settings.defaultFontAsset.HasCharacters("Tiếng Việt: NÂNG CẤP, HẾT GIỜ, thử lại, hồi sinh, ĐÃ TỐI ĐA"))
-                throw new Exception("Vietnamese font coverage is incomplete.");
+            if (!TMP_Settings.defaultFontAsset.HasCharacters("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 · — +%/!:"))
+                throw new Exception("English UI font coverage is incomplete.");
             EditorSceneManager.SaveScene(scene);
             Debug.Log($"SCENE VALIDATION PASSED: removed {removed} runtime objects; controls wired; repeated setup stable.");
             EditorApplication.Exit(0);

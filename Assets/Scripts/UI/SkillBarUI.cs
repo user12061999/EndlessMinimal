@@ -91,7 +91,7 @@ namespace BerserkIdle.UI
                 mask |= 1 << i;
                 if (_initialized && (_unlockedMask & (1 << i)) == 0 && _castFeedbackText != null)
                 {
-                    _castFeedbackText.text = "MỞ KHÓA: " + SkillSlotUI.GetDisplayName(skill).Replace("\n", " ");
+                    _castFeedbackText.text = "UNLOCKED: " + skill.skillName.ToUpperInvariant();
                     _feedbackTimer = 5f;
                 }
             }
@@ -104,13 +104,13 @@ namespace BerserkIdle.UI
             SkillDataSO skill = _skills.EquippedSkills[slotIndex];
             if (skill == null) return;
             string message;
-            if (!_skills.IsSkillUnlocked(slotIndex)) message = $"Kỹ năng mở ở ải {skill.unlockStage}.";
-            else if (_hero != null && _hero.IsDead) message = "Chờ nhân vật hồi sinh để dùng kỹ năng.";
+            if (!_skills.IsSkillUnlocked(slotIndex)) message = $"Unlocks at stage {skill.unlockStage}.";
+            else if (_hero != null && _hero.IsDead) message = "Wait for the hero to respawn before using skills.";
             else if (_skills.GetCooldownRemaining(slotIndex) > 0)
-                message = $"Hồi chiêu: {_skills.GetCooldownRemaining(slotIndex):F1}s";
+                message = $"Cooldown: {_skills.GetCooldownRemaining(slotIndex):F1}s";
             else if (_skills.TryCastSkill(slotIndex))
-                message = SkillSlotUI.GetDisplayName(_skills.EquippedSkills[slotIndex]).Replace("\n", " ") + "!";
-            else message = "Chờ mục tiêu vào tầm hoặc thử lại sau.";
+                message = skill.skillName.ToUpperInvariant() + "!";
+            else message = "Wait for a target in range or try again shortly.";
             if (_castFeedbackText != null) _castFeedbackText.text = message;
             _feedbackTimer = 2f;
         }

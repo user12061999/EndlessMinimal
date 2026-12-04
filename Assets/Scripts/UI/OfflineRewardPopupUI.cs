@@ -73,21 +73,21 @@ namespace BerserkIdle.UI
             string durationStr;
             if (offlineDuration.TotalHours >= 1)
             {
-                durationStr = $"{(int)offlineDuration.TotalHours} giờ {offlineDuration.Minutes} phút";
+                durationStr = $"{(int)offlineDuration.TotalHours}h {offlineDuration.Minutes}m";
             }
             else
             {
-                durationStr = $"{offlineDuration.Minutes} phút {offlineDuration.Seconds} giây";
+                durationStr = $"{offlineDuration.Minutes}m {offlineDuration.Seconds}s";
             }
 
             if (_durationText != null)
             {
-                _durationText.text = $"Vắng mặt: {durationStr}";
+                _durationText.text = $"Time away: {durationStr}";
             }
 
             if (_goldRewardText != null)
             {
-                _goldRewardText.text = $"+{BigNumberFormatter.Format(goldEarned)} Vàng";
+                _goldRewardText.text = $"+{BigNumberFormatter.Format(goldEarned)} Gold";
             }
 
             _panel.SetActive(true);

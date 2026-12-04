@@ -1,15 +1,25 @@
-using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
-using BerserkIdle.Core;
+using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
 
 namespace BerserkIdle.Combat
 {
     /// <summary>
     /// Lightweight afterimage/ghost trail effect for Dash and Berserk modes.
-    /// Emits fading ghost sprites from the object pool.
+    /// Reuses a bounded set of fading sprites without per-emission coroutines.
     /// </summary>
     public class GhostTrail : MonoBehaviour
     {
+        public const int Capacity = 128;
+        private sealed class Ghost
+        {
+            public SpriteRenderer Renderer;
+            public Color Color;
+            public float Age;
+            public float Lifetime;
+        }
+
         [Header("Config")]
         [SerializeField] private float _spawnInterval = 0.04f;
         [SerializeField] private float _ghostLifetime = 0.25f;
@@ -19,6 +29,21 @@ namespace BerserkIdle.Combat
         private float _timer = 0f;
         private bool _isEmitting = false;
         private bool _isBerserk = false;
+        private readonly Ghost[] _ghosts = new Ghost[Capacity];
+        private readonly List<SpriteRenderer> _renderers = new List<SpriteRenderer>(32);
+        private GameObject _root;
+        private int _next;
+        public int PooledGhostCount { get; private set; }
+        public int ActiveGhostCount
+        {
+            get
+            {
+                int count = 0;
+                foreach (var ghost in _ghosts)
+                    if (ghost != null && ghost.Renderer != null && ghost.Renderer.enabled) count++;
+                return count;
+            }
+        }
 
         public bool IsEmitting
         {
@@ -32,12 +57,24 @@ namespace BerserkIdle.Combat
             set => _isBerserk = value;
         }
 
-        private void Update()
-        {
-            if (!_isEmitting) return;
+        private void Update() => Tick(Time.deltaTime);
 
-            _timer += Time.deltaTime;
-            if (_timer >= _spawnInterval)
+        public void Tick(float deltaTime)
+        {
+            float dt = Mathf.Max(0f, deltaTime);
+            foreach (var ghost in _ghosts)
+            {
+                if (ghost == null || ghost.Renderer == null || !ghost.Renderer.enabled) continue;
+                ghost.Age += dt;
+                Color color = ghost.Color;
+                color.a *= 1f - Mathf.Clamp01(ghost.Age / ghost.Lifetime);
+                ghost.Renderer.color = color;
+                if (ghost.Age >= ghost.Lifetime) ghost.Renderer.enabled = false;
+            }
+            if (!_isEmitting || dt == 0f) return;
+
+            _timer += dt;
+            if (_timer >= Mathf.Max(0.01f, _spawnInterval))
             {
                 _timer = 0f;
                 EmitGhost();
@@ -46,54 +83,65 @@ namespace BerserkIdle.Combat
 
         private void EmitGhost()
         {
-            var renderers = GetComponentsInChildren<SpriteRenderer>();
-            if (renderers == null || renderers.Length == 0) return;
-
+            GetComponentsInChildren(false, _renderers);
             Color tint = _isBerserk ? _berserkGhostColor : _normalGhostColor;
 
-            for (int i = 0; i < renderers.Length; i++)
+            for (int i = 0; i < _renderers.Count; i++)
             {
-                var sr = renderers[i];
+                var sr = _renderers[i];
                 if (sr == null || sr.sprite == null || !sr.enabled || !sr.gameObject.activeInHierarchy) continue;
-
-                // Spawn a simple ghost GameObject
-                GameObject ghostGo = new GameObject("GhostFrame");
-                ghostGo.transform.position = sr.transform.position;
-                ghostGo.transform.rotation = sr.transform.rotation;
-                ghostGo.transform.localScale = sr.transform.lossyScale;
-
-                var ghostSr = ghostGo.AddComponent<SpriteRenderer>();
+                Ghost ghost = _ghosts[_next];
+                if (ghost == null || ghost.Renderer == null)
+                {
+                    if (_root == null)
+                    {
+                        _root = new GameObject("[GhostTrail] " + name);
+                        SceneManager.MoveGameObjectToScene(_root, gameObject.scene);
+                        _root.hideFlags = HideFlags.DontSaveInEditor;
+                        var sourceGroup = GetComponentInParent<SortingGroup>();
+                        if (sourceGroup != null)
+                        {
+                            var group = _root.AddComponent<SortingGroup>();
+                            group.sortingLayerID = sourceGroup.sortingLayerID;
+                            group.sortingOrder = sourceGroup.sortingOrder - 1;
+                        }
+                    }
+                    var ghostObject = new GameObject("GhostFrame");
+                    ghostObject.transform.SetParent(_root.transform, false);
+                    ghostObject.hideFlags = HideFlags.DontSaveInEditor;
+                    ghost = new Ghost { Renderer = ghostObject.AddComponent<SpriteRenderer>() };
+                    if (_ghosts[_next] == null) PooledGhostCount++;
+                    _ghosts[_next] = ghost;
+                }
+                _next = (_next + 1) % Capacity;
+                ghost.Color = tint;
+                ghost.Age = 0f;
+                ghost.Lifetime = Mathf.Max(0.01f, _ghostLifetime);
+                var ghostSr = ghost.Renderer;
+                ghostSr.transform.SetPositionAndRotation(sr.transform.position, sr.transform.rotation);
+                ghostSr.transform.localScale = sr.transform.lossyScale;
                 ghostSr.sprite = sr.sprite;
                 ghostSr.color = tint;
                 ghostSr.sortingLayerID = sr.sortingLayerID;
                 ghostSr.sortingOrder = sr.sortingOrder - 1;
                 ghostSr.flipX = sr.flipX;
                 ghostSr.flipY = sr.flipY;
-
-                StartCoroutine(FadeAndDestroy(ghostGo, ghostSr, tint, _ghostLifetime));
+                ghostSr.enabled = true;
             }
         }
 
-        private IEnumerator FadeAndDestroy(GameObject ghostGo, SpriteRenderer sr, Color startColor, float duration)
+        private void OnDisable()
         {
-            float elapsed = 0f;
-            while (elapsed < duration)
-            {
-                elapsed += Time.deltaTime;
-                float t = elapsed / duration;
-                if (sr != null)
-                {
-                    Color c = startColor;
-                    c.a = Mathf.Lerp(startColor.a, 0f, t);
-                    sr.color = c;
-                }
-                yield return null;
-            }
+            _timer = 0f;
+            foreach (var ghost in _ghosts)
+                if (ghost != null && ghost.Renderer != null) ghost.Renderer.enabled = false;
+        }
 
-            if (ghostGo != null)
-            {
-                Destroy(ghostGo);
-            }
+        private void OnDestroy()
+        {
+            if (_root == null) return;
+            if (Application.isPlaying) Destroy(_root);
+            else DestroyImmediate(_root);
         }
     }
 }

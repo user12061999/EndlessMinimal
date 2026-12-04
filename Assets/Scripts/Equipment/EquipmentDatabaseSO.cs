@@ -8,31 +8,62 @@ namespace BerserkIdle.Equipment
     public class EquipmentDatabaseSO : ScriptableObject
     {
         public List<EquipmentDataSO> items = new List<EquipmentDataSO>();
+        private List<EquipmentDataSO> _indexedItems;
+        private int _indexedCount = -1;
+        private readonly Dictionary<string, EquipmentDataSO> _byId = new Dictionary<string, EquipmentDataSO>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, EquipmentDataSO[]> _families = new Dictionary<string, EquipmentDataSO[]>(StringComparer.OrdinalIgnoreCase);
+        private readonly List<EquipmentDataSO>[] _byRarity = new List<EquipmentDataSO>[WeaponQuality.Count];
+
+        private void OnEnable() => InvalidateCache();
+        private void OnValidate() => InvalidateCache();
+        public void InvalidateCache() { _indexedItems = null; _indexedCount = -1; }
+
+        private void EnsureIndex()
+        {
+            if (ReferenceEquals(_indexedItems, items) && _indexedCount == (items?.Count ?? 0)) return;
+            _byId.Clear();
+            _families.Clear();
+            for (int i = 0; i < _byRarity.Length; i++)
+            {
+                if (_byRarity[i] == null) _byRarity[i] = new List<EquipmentDataSO>();
+                else _byRarity[i].Clear();
+            }
+            if (items != null)
+                foreach (var item in items)
+                {
+                    if (item == null || string.IsNullOrWhiteSpace(item.itemId) || _byId.ContainsKey(item.itemId)) continue;
+                    _byId.Add(item.itemId, item);
+                    if (WeaponQuality.IsValid(item.rarity)) _byRarity[(int)item.rarity].Add(item);
+                    if (item.slot != EquipmentSlot.Weapon || !WeaponQuality.IsValid(item.rarity)) continue;
+                    if (!_families.TryGetValue(item.FamilyId, out var qualities))
+                    {
+                        qualities = new EquipmentDataSO[WeaponQuality.Count];
+                        _families.Add(item.FamilyId, qualities);
+                    }
+                    qualities[(int)item.rarity] = item;
+                }
+            _indexedItems = items;
+            _indexedCount = items?.Count ?? 0;
+        }
 
         public EquipmentDataSO GetItemById(string id)
         {
-            if (items == null) return null;
-            for (int i = 0; i < items.Count; i++)
-            {
-                if (items[i] != null && items[i].itemId.Equals(id, StringComparison.OrdinalIgnoreCase))
-                {
-                    return items[i];
-                }
-            }
-            return null;
+            if (string.IsNullOrEmpty(id)) return null;
+            EnsureIndex();
+            return _byId.TryGetValue(id, out var item) ? item : null;
+        }
+
+        public EquipmentDataSO GetWeaponQuality(string familyId, Rarity rarity)
+        {
+            if (string.IsNullOrEmpty(familyId) || !WeaponQuality.IsValid(rarity)) return null;
+            EnsureIndex();
+            return _families.TryGetValue(familyId, out var qualities) ? qualities[(int)rarity] : null;
         }
 
         public List<EquipmentDataSO> GetItemsByRarity(Rarity rarity)
         {
-            var list = new List<EquipmentDataSO>();
-            for (int i = 0; i < items.Count; i++)
-            {
-                if (items[i] != null && items[i].rarity == rarity)
-                {
-                    list.Add(items[i]);
-                }
-            }
-            return list;
+            EnsureIndex();
+            return WeaponQuality.IsValid(rarity) ? new List<EquipmentDataSO>(_byRarity[(int)rarity]) : new List<EquipmentDataSO>();
         }
 
         /// <summary>
@@ -41,6 +72,7 @@ namespace BerserkIdle.Equipment
         public EquipmentDataSO PullRandom()
         {
             if (items == null || items.Count == 0) return null;
+            EnsureIndex();
 
             float roll = UnityEngine.Random.value * 100f;
             Rarity targetRarity;
@@ -51,7 +83,7 @@ namespace BerserkIdle.Equipment
             else if (roll < 99f) targetRarity = Rarity.Legendary;
             else targetRarity = Rarity.Mythic;
 
-            var candidates = GetItemsByRarity(targetRarity);
+            var candidates = _byRarity[(int)targetRarity];
             if (candidates.Count == 0)
             {
                 // Respect the rolled rarity as closely as possible instead of silently
@@ -61,8 +93,8 @@ namespace BerserkIdle.Equipment
                 {
                     int lower = target - distance;
                     int upper = target + distance;
-                    if (lower >= 0) candidates = GetItemsByRarity((Rarity)lower);
-                    if (candidates.Count == 0 && upper < 5) candidates = GetItemsByRarity((Rarity)upper);
+                    if (lower >= 0) candidates = _byRarity[lower];
+                    if (candidates.Count == 0 && upper < WeaponQuality.Count) candidates = _byRarity[upper];
                 }
                 if (candidates.Count == 0) return items[UnityEngine.Random.Range(0, items.Count)];
             }

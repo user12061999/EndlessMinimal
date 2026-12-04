@@ -153,8 +153,8 @@ namespace BerserkIdle.UI
                 _stanceButtons[i].GetComponent<Image>().color = selected ? new Color(0.42f, 0.32f, 0.12f) : new Color(0.23f, 0.3f, 0.42f);
                 _stanceLabels[i].color = selected ? new Color(1f, 0.85f, 0.35f) : ready ? Color.white : new Color(0.65f, 0.65f, 0.65f);
             }
-            _stanceDescription.text = "CHIẾN Ý: " + profile.Description
-                + (ready ? "" : $" · Đổi sau {stats.StanceSwitchRemaining:F1}s");
+            _stanceDescription.text = "STANCE: " + profile.Description
+                + (ready ? "" : $" · Switch in {stats.StanceSwitchRemaining:F1}s");
         }
 
         public bool SelectCombatStance(CombatStance stance)
@@ -208,7 +208,7 @@ namespace BerserkIdle.UI
             if (_critValueText != null) _critValueText.text = $"CRIT: {(sm.TotalCritRate * 100f):F1}%";
             RefreshPurchase(sm, TrainingStat.CritRate, _critCostText, _critUpgradeBtn);
             if (_purchaseModeText != null)
-                _purchaseModeText.text = _requestedCount == int.MaxValue ? "MUA: MAX" : $"MUA: x{_requestedCount}";
+                _purchaseModeText.text = _requestedCount == int.MaxValue ? "BUY: MAX" : $"BUY: x{_requestedCount}";
             RefreshStance();
         }
 
@@ -220,12 +220,12 @@ namespace BerserkIdle.UI
             if (text == null) return;
             if (capped)
             {
-                text.text = "ĐÃ TỐI ĐA";
+                text.text = "MAX LEVEL";
                 return;
             }
             BigDouble cost = quote.Count > 0 ? quote.Cost : sm.GetUpgradeCost(stat);
             int count = Math.Max(1, quote.Count);
-            text.text = $"+{count} cấp\n{BigNumberFormatter.Format(cost)} VÀNG";
+            text.text = $"+{count} LV\n{BigNumberFormatter.Format(cost)} GOLD";
         }
 
         public void CyclePurchaseMode()
