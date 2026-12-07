@@ -62,6 +62,10 @@ namespace BerserkIdle.UI
 
             var canvas = GetComponent<Canvas>();
             if (canvas != null) canvas.sortingOrder = Mathf.Max(canvas.sortingOrder, HudSortingOrder);
+            var scaler = GetComponent<CanvasScaler>();
+            // Preserve room for the fixed-height header, Journey and bottom controls in short Game views.
+            if (scaler != null && scaler.uiScaleMode == CanvasScaler.ScaleMode.ScaleWithScreenSize)
+                scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
             EnsureRuntimeTabs();
 
             if (_tabTrainingBtn != null) _tabTrainingBtn.onClick.AddListener(() => SwitchTab(NavTab.Training));
@@ -114,6 +118,10 @@ namespace BerserkIdle.UI
             var party = _partyPanel.AddComponent<PartyTabUI>();
             var text = _tabTrainingBtn.GetComponentInChildren<TextMeshProUGUI>();
             party.Build(text.font, _tabTrainingBtn.GetComponent<Image>().sprite);
+            var guide = new GameObject("AdventureGuide", typeof(RectTransform));
+            guide.layer = gameObject.layer;
+            guide.transform.SetParent(transform, false);
+            guide.AddComponent<AdventureGuideUI>().Build(text.font, _tabTrainingBtn.GetComponent<Image>().sprite);
             _tabPartyBtn = Instantiate(_tabTrainingBtn, _tabTrainingBtn.transform.parent);
             _tabPartyBtn.name = "TabParty";
             _tabPartyBtn.onClick.RemoveAllListeners();

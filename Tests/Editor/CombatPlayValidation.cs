@@ -24,7 +24,7 @@ using UnityEngine.EventSystems;
 [InitializeOnLoad]
 public static class CombatPlayValidation
 {
-    private enum Phase { Start, GachaPull, GachaResults, InventoryAndBoss, RespawnAndTimeout, Party, Goals, QualityPreviewOpen, QualityPreview, Progression, Collection, FullInventory, EquipReusedItem, ItemDetails, ItemDetailsClosed, ItemDetailsBackdrop, Finish }
+    private enum Phase { Start, GachaPull, GachaResults, InventoryAndBoss, RespawnAndTimeout, MilestoneLoot, MilestoneDetails, Party, Goals, QualityPreviewOpen, QualityPreview, Progression, Collection, FullInventory, InventorySearch, SearchRestored, SearchDetails, SearchReset, EquipReusedItem, ItemDetails, ItemDetailsClosed, ItemDetailsBackdrop, LoadoutsOpen, LoadoutsActions, LoadoutsClose, SkillTrainingOpen, SkillTrainingActions, SkillTrainingClose, JournalOpen, JournalActions, JournalClose, JournalReopened, Finish }
 
     private const string RunningKey = "BerserkIdle.PlayValidation.Running";
     private static double _deadline;
@@ -49,6 +49,12 @@ public static class CombatPlayValidation
     private static string _enhancedItemId;
     private static EquipmentDetailsUI _itemDetails;
     private static string _qualityPreviewItemId;
+    private static bool _automationExercised;
+    private static int _automationStartingLevels;
+    private static string _milestoneLootId;
+    private static int _milestoneLootCopies;
+    private static string _searchedItemId;
+    private static int _trainedMageLevel = 1;
 
     static CombatPlayValidation()
     {
@@ -92,6 +98,8 @@ public static class CombatPlayValidation
             else if (_phase == Phase.GachaResults && Time.frameCount >= _waitFrame) ValidateGachaResults();
             else if (_phase == Phase.InventoryAndBoss && Time.frameCount >= _waitFrame) ValidateInventoryAndBoss();
             else if (_phase == Phase.RespawnAndTimeout && !_hero.IsDead) ValidateRespawnAndTimeout();
+            else if (_phase == Phase.MilestoneLoot && Time.frameCount >= _waitFrame) ValidateMilestoneLoot();
+            else if (_phase == Phase.MilestoneDetails && Time.frameCount >= _waitFrame) ValidateMilestoneDetails();
             else if (_phase == Phase.Party && Time.frameCount >= _waitFrame) ValidatePartyControls();
             else if (_phase == Phase.Goals && Time.frameCount >= _waitFrame) ValidateGoalsControls();
             else if (_phase == Phase.QualityPreviewOpen && Time.frameCount >= _waitFrame) OpenQualityPreview();
@@ -99,10 +107,24 @@ public static class CombatPlayValidation
             else if (_phase == Phase.Progression) RunProgression();
             else if (_phase == Phase.Collection && Time.frameCount >= _waitFrame) OpenFullInventory();
             else if (_phase == Phase.FullInventory && Time.frameCount >= _waitFrame) ValidateFullInventoryReuse();
+            else if (_phase == Phase.InventorySearch && Time.frameCount >= _waitFrame) ValidateInventorySearch();
+            else if (_phase == Phase.SearchRestored && Time.frameCount >= _waitFrame) ValidateSearchRestored();
+            else if (_phase == Phase.SearchDetails && Time.frameCount >= _waitFrame) ValidateSearchDetails();
+            else if (_phase == Phase.SearchReset && Time.frameCount >= _waitFrame) ValidateSearchReset();
             else if (_phase == Phase.EquipReusedItem && Time.frameCount >= _waitFrame) ValidateReusedEquipment();
             else if (_phase == Phase.ItemDetails && Time.frameCount >= _waitFrame) ValidateItemDetails();
             else if (_phase == Phase.ItemDetailsClosed && Time.frameCount >= _waitFrame) FinishItemDetails();
             else if (_phase == Phase.ItemDetailsBackdrop && Time.frameCount >= _waitFrame) ValidateItemDetailsBackdrop();
+            else if (_phase == Phase.LoadoutsOpen && Time.frameCount >= _waitFrame) OpenLoadouts();
+            else if (_phase == Phase.LoadoutsActions && Time.frameCount >= _waitFrame) ValidateLoadoutActions();
+            else if (_phase == Phase.LoadoutsClose && Time.frameCount >= _waitFrame) FinishLoadouts();
+            else if (_phase == Phase.SkillTrainingOpen && Time.frameCount >= _waitFrame) OpenSkillTraining();
+            else if (_phase == Phase.SkillTrainingActions && Time.frameCount >= _waitFrame) ValidateSkillTrainingActions();
+            else if (_phase == Phase.SkillTrainingClose && Time.frameCount >= _waitFrame) FinishSkillTraining();
+            else if (_phase == Phase.JournalOpen && Time.frameCount >= _waitFrame) OpenJournal();
+            else if (_phase == Phase.JournalActions && Time.frameCount >= _waitFrame) ValidateJournalActions();
+            else if (_phase == Phase.JournalClose && Time.frameCount >= _waitFrame) ReopenJournal();
+            else if (_phase == Phase.JournalReopened && Time.frameCount >= _waitFrame) FinishJournal();
             else if (_phase == Phase.Finish && Time.frameCount >= _waitFrame && !_combatScene.isLoaded) Finish();
         }
         catch (Exception ex) { Fail(ex); }
@@ -116,6 +138,24 @@ public static class CombatPlayValidation
         _enemies = UnityEngine.Object.FindObjectOfType<EnemyManager>();
         _ui = UnityEngine.Object.FindObjectOfType<UIManager>();
         _bossUI = UnityEngine.Object.FindObjectOfType<BossHealthBarUI>();
+        var guide = UnityEngine.Object.FindObjectOfType<AdventureGuideUI>();
+        Check(guide != null && UnityEngine.Object.FindObjectsOfType<AdventureGuideUI>().Length == 1,
+            "The real scene creates exactly one journey guide");
+        Canvas.ForceUpdateCanvases();
+        var scaler = _ui.GetComponent<CanvasScaler>();
+        var hud = (RectTransform)_ui.transform;
+        Check(scaler.screenMatchMode == CanvasScaler.ScreenMatchMode.Expand
+            && hud.rect.width + 0.1f >= scaler.referenceResolution.x && hud.rect.height + 0.1f >= scaler.referenceResolution.y,
+            "The actual Game view keeps at least the portrait HUD's reference width and height");
+        foreach (var control in new[] { Get<Button>(_bossUI, "_autoBossBtn"), Get<Button>(_bossUI, "_challengeBossBtn") })
+            Check(!GetWorldRect((RectTransform)control.transform).Overlaps(GetWorldRect((RectTransform)guide.transform)),
+                "The Journey strip stays clear of the actual boss control: " + control.name);
+        guide.Refresh();
+        Check(guide.Title.Contains("TRAIN YOUR ATTACK") && _stats.AdventureClaims == 0,
+            "A fresh journey explains its first actionable objective");
+        _ui.SwitchTab(NavTab.Gacha);
+        ClickUI(guide.ActionButton);
+        Check(_ui.CurrentTab == NavTab.Training, "Journey action opens the real Training screen through pointer input");
         Check(_hero != null && _stats != null && _stage != null && _enemies != null && _ui != null, "Scene systems start");
         Check(UnityEngine.Object.FindObjectOfType<SideScrollBattlefield>() != null
             && Mathf.Abs(_hero.transform.position.y - BattleLane.GroundY) < 0.001f,
@@ -127,6 +167,13 @@ public static class CombatPlayValidation
         Application.targetFrameRate = 300;
         SkillManager.Instance.SetAutoCast(false);
         var skillBar = UnityEngine.Object.FindObjectOfType<SkillBarUI>();
+        var skillAutoButton = Get<Button>(skillBar, "_autoToggleBtn");
+        ClickUI(skillAutoButton);
+        Check(SkillManager.Instance.AutoCast && ReadSceneSave().skillAutoCastMode == 2,
+            "The actual Auto Skills toggle saves the automatic preference immediately");
+        ClickUI(skillAutoButton);
+        Check(!SkillManager.Instance.AutoCast && ReadSceneSave().skillAutoCastMode == 1,
+            "The actual Auto Skills toggle saves the manual preference immediately");
         SkillSlotUI[] slots = skillBar.GetComponentsInChildren<SkillSlotUI>();
         Check(slots.Length == 6 && slots.All(slot => !string.IsNullOrEmpty(Get<TextMeshProUGUI>(slot, "_skillLabel").text)), "All skill slots have readable names or an empty label");
         Check(slots.All(slot => Get<Image>(slot, "_cooldownOverlay").type == Image.Type.Filled && Get<Image>(slot, "_cooldownOverlay").sprite != null), "Skill cooldown overlays have a sprite and use radial fill");
@@ -134,6 +181,9 @@ public static class CombatPlayValidation
 
         _ui.SwitchTab(NavTab.Training);
         _training = UnityEngine.Object.FindObjectOfType<TrainingTabUI>();
+        var automaticTraining = _training.transform.Find("AutoTraining").GetComponent<Button>();
+        Check(automaticTraining != null && !automaticTraining.interactable && _stats.AutomationMode == TrainingAutomationMode.Off,
+            "Automatic training starts visibly locked and cannot spend during the early journey");
         var stanceButton = _training.transform.Find("CombatStance_Assault").GetComponent<Button>();
         Check(stanceButton != null && Get<TextMeshProUGUI>(_training, "_stanceDescription") != null,
             "Training exposes a stance choice and explains its effects");
@@ -161,10 +211,36 @@ public static class CombatPlayValidation
         var oldGold = _stats.Gold;
         Get<Button>(_training, "_atkUpgradeBtn").onClick.Invoke();
         Check(_stats.AtkLevel == oldLevel + quote.Count && _stats.Gold == oldGold - quote.Cost, "Training button buys the displayed batch");
+        Check(ReadSceneSave().atkLevel == _stats.AtkLevel, "A training purchase is saved immediately with its purchased level");
         Get<Button>(_training, "_purchaseModeBtn").onClick.Invoke();
         Check(_training.RequestedCount == int.MaxValue && Get<TextMeshProUGUI>(_training, "_purchaseModeText").text.Contains("MAX"), "Purchase control selects Max");
         Get<Button>(_training, "_purchaseModeBtn").onClick.Invoke();
         Check(_training.RequestedCount == 1, "Purchase control cycles back to x1");
+
+        guide.Refresh();
+        Check(_stats.CanClaimAdventure && guide.Title.Contains("COMPLETE"), "Real training turns the journey action into a reward claim");
+        var journeyReward = AdventurePath.Reward(0);
+        var journeyGold = _stats.Gold;
+        int journeyDiamonds = _stats.Diamonds;
+        int journeySaves = 0;
+        Action onJourneySave = () => journeySaves++;
+        SaveSystem.Instance.OnSaveCompleted += onJourneySave;
+        ClickUI(guide.ActionButton);
+        SaveSystem.Instance.OnSaveCompleted -= onJourneySave;
+        Check(_stats.AdventureClaims == 1 && _stats.Gold == journeyGold + journeyReward.Gold
+            && _stats.Diamonds == journeyDiamonds + journeyReward.Diamonds && journeySaves == 1,
+            "A journey pointer click pays its preview once and saves immediately");
+        journeyGold = _stats.Gold;
+        ClickUI(guide.ActionButton);
+        Check(_stats.AdventureClaims == 1 && _stats.Gold == journeyGold,
+            "Repeated journey input advances guidance without replaying the prior reward");
+        foreach (var label in guide.GetComponentsInChildren<TextMeshProUGUI>())
+        {
+            label.ForceMeshUpdate();
+            Check(!label.isTextOverflowing, "Journey text fits its strip: " + label.name);
+        }
+        Check(!GetWorldRect(guide.transform as RectTransform).Overlaps(GetWorldRect(skillBar.transform as RectTransform)),
+            "The journey strip stays above the existing skill controls");
 
         _ui.SwitchTab(NavTab.Gacha);
         _waitFrame = Time.frameCount + 4;
@@ -186,6 +262,9 @@ public static class CombatPlayValidation
         int owned = _stats.OwnedItems.Values.Sum();
         ClickUI(Get<Button>(gacha, "_pull10Btn"));
         Check(_stats.Diamonds == oldDiamonds - 270 && _stats.OwnedItems.Values.Sum() == owned + 10, "Ten-pull costs 270 diamonds and grants ten items");
+        var storedPull = ReadSceneSave();
+        Check(storedPull.diamonds == _stats.Diamonds && storedPull.ownedItems.Sum(entry => entry.count) == _stats.OwnedItems.Values.Sum(),
+            "A completed summon saves its spent currency and all rewards before presenting results");
         _waitFrame = Time.frameCount + 4;
         _phase = Phase.GachaResults;
     }
@@ -374,6 +453,40 @@ public static class CombatPlayValidation
         _stage.LoadProgress(2, 15, true);
         _stage.Tick(0.01f);
         Check(_stage.State == StageState.BossFight, "Auto boss starts when the wave is complete");
+        int failuresBeforeRetreat = ProgressionMetrics.BossFailures;
+        int retreatsBefore = ProgressionMetrics.BossRetreats;
+        var goldBeforeRetreat = _stats.Gold;
+        int diamondsBeforeRetreat = _stats.Diamonds;
+        ClickUI(Get<Button>(_bossUI, "_challengeBossBtn"));
+        Check(_stage.State == StageState.FarmingMobs && !_stage.AutoChallengeBoss && _stage.KillsInCurrentWave == 0
+            && _stats.Gold == goldBeforeRetreat && _stats.Diamonds == diamondsBeforeRetreat
+            && ProgressionMetrics.BossFailures == failuresBeforeRetreat && ProgressionMetrics.BossRetreats == retreatsBefore + 1,
+            "The real Retreat button abandons a boss safely without rewards or a recorded defeat");
+        Check(ReadSceneSave().farmMode && Get<TextMeshProUGUI>(_bossUI, "_encounterText").text.Contains("RETREATED"),
+            "Retreat immediately saves farm mode and gives visible feedback");
+        _stage.LoadProgress(2, 15, true);
+        _stage.Tick(0.01f);
+        var dodgeBoss = _stage.CurrentBoss;
+        dodgeBoss.transform.position = _hero.transform.position + Vector3.right;
+        Set(dodgeBoss, "_heavyAttackCooldown", 0f);
+        Set(dodgeBoss, "_attackCooldown", 100f);
+        Set(_hero, "_protectionTimer", 0f);
+        dodgeBoss.CentralizedUpdate(0.01f, _hero.transform.position);
+        var dodgeGuide = UnityEngine.Object.FindObjectOfType<AdventureGuideUI>();
+        dodgeGuide.Refresh();
+        Check(dodgeGuide.Title.Contains("DODGE NOW"), "The actual Ground Slam warning offers a manual dodge action");
+        ClickUI(dodgeGuide.ActionButton);
+        _hero.Tick(HeroController.DodgeDuration);
+        Check(_hero.IsDodging && _hero.transform.position.x < dodgeBoss.HeavyAttackCenter.x - EnemyController.HeavyAttackRadius,
+            "A real Dodge pointer click moves the hero outside the boss danger area");
+        var dodgedHealth = _hero.CurrentHp;
+        dodgeBoss.CentralizedUpdate(2, _hero.transform.position);
+        Check(_hero.CurrentHp == dodgedHealth && dodgeBoss.HeavyAttacksExecuted == 1 && dodgeBoss.InterruptCount == 0,
+            "The real scene Ground Slam misses a backstepping hero without being interrupted");
+        _hero.Tick(0.01f);
+        Check(!_hero.IsDodging, "After impact, the real hero releases the dodge hold and resumes combat");
+        _stage.LoadProgress(2, 15, true);
+        _stage.Tick(0.01f);
         var chargedBoss = _stage.CurrentBoss;
         chargedBoss.transform.position = _hero.transform.position + Vector3.right;
         Set(chargedBoss, "_heavyAttackCooldown", 0f);
@@ -402,6 +515,21 @@ public static class CombatPlayValidation
         _stage.Tick(0.1f);
         Check(_stage.State == StageState.FarmingMobs && _stage.LastDefeatReason == "timeout" && !_stage.AutoChallengeBoss, "Timeout switches safely to farming");
         Check(Get<TextMeshProUGUI>(_bossUI, "_encounterText").text.Contains("TIME UP"), "Timeout gives actionable feedback");
+        var guide = UnityEngine.Object.FindObjectOfType<AdventureGuideUI>();
+        guide.Refresh();
+        Check(guide.Title.Contains("PREPARE YOUR ATTACK") && _stage.Recovery.IsActive,
+            "The journey strip retains actionable timeout recovery advice");
+        _ui.SwitchTab(NavTab.Gacha);
+        ClickUI(guide.ActionButton);
+        Check(_ui.CurrentTab == NavTab.Training && !_stage.AutoChallengeBoss,
+            "Recovery input opens Training without automatically retrying the failed boss");
+        _stats.AddGold(10000, false);
+        _stats.PurchaseUpgrades(TrainingStat.Attack, 5);
+        guide.Refresh();
+        Check(guide.Title.Contains("READY TO TRY AGAIN"), "Improving actual attack changes recovery guidance to Resume");
+        ClickUI(guide.ActionButton);
+        Check(_stage.AutoChallengeBoss && !_stage.Recovery.IsActive && _stage.State == StageState.FarmingMobs,
+            "Resume explicitly re-enables Auto Boss while respecting the new farm wave");
         _stage.LoadProgress(3, 0, false);
         Check(SkillManager.Instance.IsSkillUnlocked(4) && !SkillManager.Instance.IsSkillUnlocked(5), "Stage three unlocks Blade Storm only");
         var slots = UnityEngine.Object.FindObjectOfType<SkillBarUI>().GetComponentsInChildren<SkillSlotUI>();
@@ -409,6 +537,43 @@ public static class CombatPlayValidation
             && !Get<Button>(slots.First(slot => slot.name == "Slot_5"), "_button").interactable, "Skill buttons follow stage unlocks");
         _stage.LoadProgress(5, 0, false);
         Check(SkillManager.Instance.IsSkillUnlocked(5), "Stage five unlocks Berserk Roar");
+        ValidateAutomaticTrainingControls();
+        int beforeLoot = _stats.OwnedItems.Values.Sum();
+        _stage.LoadProgress(5, 15, false);
+        Check(_stage.TryChallengeBoss(), "The first equipment milestone boss can be challenged");
+        _stage.CurrentBoss.TakeDamage(_stage.CurrentBoss.MaxHp * 2, false, Vector2.right);
+        Check(_stats.PendingBossLoot != null && _stage.LastVictoryLoot == _stats.PendingBossLoot
+            && _stats.PendingBossLoot.rarity == Rarity.Rare && _stats.OwnedItems.Values.Sum() == beforeLoot + 1,
+            "The actual stage-five boss grants one Rare equipment bonus");
+        _milestoneLootId = _stats.PendingBossLoot.itemId;
+        _milestoneLootCopies = _stats.OwnedItems[_milestoneLootId];
+        UnityEngine.Object.FindObjectOfType<AdventureGuideUI>().Refresh();
+        _waitFrame = Time.frameCount + 4;
+        _phase = Phase.MilestoneLoot;
+    }
+
+    private static void ValidateMilestoneLoot()
+    {
+        var guide = UnityEngine.Object.FindObjectOfType<AdventureGuideUI>();
+        guide.Refresh();
+        Check(guide.Title.Contains("BONUS EQUIPMENT") && ReadSceneSave().pendingBossLootId == _milestoneLootId,
+            "Milestone equipment has a persistent, actionable journey notification");
+        ClickUI(guide.ActionButton);
+        Check(_ui.CurrentTab == NavTab.Inventory && _stats.PendingBossLoot == null
+            && string.IsNullOrEmpty(ReadSceneSave().pendingBossLootId),
+            "View Loot opens Equipment and saves acknowledgement without granting another reward");
+        _waitFrame = Time.frameCount + 4;
+        _phase = Phase.MilestoneDetails;
+    }
+
+    private static void ValidateMilestoneDetails()
+    {
+        var details = UnityEngine.Object.FindObjectOfType<EquipmentDetailsUI>();
+        Check(details != null && details.IsOpen && details.SelectedItemId == _milestoneLootId
+            && _stats.OwnedItems[_milestoneLootId] == _milestoneLootCopies,
+            "Viewing the milestone reward opens that exact item's Details and preserves its owned copies");
+        ClickUI(Get<Button>(details, "_closeBtn"));
+        _stage.LoadProgress(5, 0, false);
         _ui.SwitchTab(NavTab.Party);
         _waitFrame = Time.frameCount + 4;
         _phase = Phase.Party;
@@ -423,17 +588,95 @@ public static class CombatPlayValidation
         ClickUI(partyUI.TrainingButton(CompanionRole.Ranger));
         Check(_stats.GetCompanionLevel(CompanionRole.Ranger) == 1 && _stats.Gold == gold - 100,
             "Clicking recruit charges the displayed price and creates the ranger");
+        BigDouble unlinkedAttack = _stats.TotalAtk, unlinkedHealth = _stats.TotalHp;
+        Check(_stats.ActivePartySynergy == PartySynergy.None, "A single real recruit has no active formation bonus");
         ClickUI(partyUI.TrainingButton(CompanionRole.Mage));
         ClickUI(partyUI.TrainingButton(CompanionRole.Priest));
         Check(_stats.DeployedCompanionCount == 2 && !partyUI.DeploymentButton(CompanionRole.Priest).interactable,
             "The formation UI enforces its two support slots");
+        var synergyLabel = partyUI.transform.Find("PartySynergy").GetComponent<TextMeshProUGUI>();
+        Check(_stats.ActivePartySynergy == PartySynergy.Crossfire && _stats.TotalAtk == unlinkedAttack * 1.15
+            && synergyLabel.text.Contains("CROSSFIRE") && synergyLabel.text.Contains("ATK +15%"),
+            "Recruiting the second companion activates Crossfire in both the real combat build and Party text");
+        BigDouble hpRatio = _hero.CurrentHp / _hero.MaxHp;
         ClickUI(partyUI.DeploymentButton(CompanionRole.Mage));
         ClickUI(partyUI.DeploymentButton(CompanionRole.Priest));
         Check(_stats.IsCompanionDeployed(CompanionRole.Priest) && !_stats.IsCompanionDeployed(CompanionRole.Mage),
             "Real UI input swaps a resting mage for the priest");
+        Check(_stats.ActivePartySynergy == PartySynergy.Trailguard && _stats.TotalHp == unlinkedHealth * 1.15
+            && _stats.TotalAtk == unlinkedAttack && synergyLabel.text.Contains("TRAILGUARD"),
+            "A real formation swap replaces the attack bonus with Trailguard HP and updates its explanation");
+        Check(Math.Abs((double)(_hero.CurrentHp / _hero.MaxHp - hpRatio)) < 0.000001,
+            "Swapping the HP synergy through pointer input preserves the wounded leader's HP percentage");
+        gold = _stats.Gold;
+        int deploymentSaves = 0;
+        Action deploymentSaved = () => deploymentSaves++;
+        SaveSystem.Instance.OnSaveCompleted += deploymentSaved;
+        ClickUI(partyUI.DeploymentButton(CompanionRole.Ranger));
+        Check(_stats.ActivePartySynergy == PartySynergy.None && synergyLabel.text.Contains("NONE"),
+            "Benching one member immediately removes the displayed and active formation bonus");
+        ClickUI(partyUI.DeploymentButton(CompanionRole.Mage));
+        Check(_stats.ActivePartySynergy == PartySynergy.Spellward && _stats.DamageReduction >= 0.08f
+            && synergyLabel.text.Contains("SPELLWARD") && synergyLabel.text.Contains("Damage reduction +8%")
+            && ReadSceneSave().deployedCompanions == 6 && deploymentSaves == 2 && _stats.Gold == gold,
+            "Actual deployment clicks activate Spellward and immediately save the formation without spending");
+        ClickUI(partyUI.DeploymentButton(CompanionRole.Mage));
+        ClickUI(partyUI.DeploymentButton(CompanionRole.Ranger));
+        SaveSystem.Instance.OnSaveCompleted -= deploymentSaved;
+        Check(_stats.ActivePartySynergy == PartySynergy.Trailguard && ReadSceneSave().deployedCompanions == 5
+            && Math.Abs((double)(_hero.CurrentHp / _hero.MaxHp - hpRatio)) < 0.000001,
+            "Returning to Trailguard cannot heal by repeatedly toggling the HP bonus");
         var party = _hero.GetComponent<PartyManager>();
         Check(party != null && party.GetCompanion(CompanionRole.Ranger) != null && party.GetCompanion(CompanionRole.Priest) != null,
             "Recruitment produces animated support actors in the real scene");
+        var purchaseMode = partyUI.PurchaseModeButton;
+        Check(purchaseMode != null && partyUI.RequestedCount == 1 && ((RectTransform)purchaseMode.transform).rect.height >= 48,
+            "Party starts at x1 with a readable batch-mode touch target");
+        foreach (var role in new[] { CompanionRole.Ranger, CompanionRole.Mage, CompanionRole.Priest })
+        {
+            Check(!GetWorldRect((RectTransform)purchaseMode.transform).Overlaps(GetWorldRect((RectTransform)partyUI.TrainingButton(role).transform)),
+                "The Party batch control stays clear of each recruit/upgrade button: " + role);
+            Check(!GetWorldRect(synergyLabel.rectTransform).Overlaps(GetWorldRect((RectTransform)partyUI.TrainingButton(role).transform))
+                && ((RectTransform)partyUI.DeploymentButton(role).transform).rect.height >= 48,
+                "The synergy explanation stays clear of usable formation controls: " + role);
+        }
+        _stats.AddGold(100000, false);
+        int trainingMode = _training.RequestedCount;
+        int trainingGoal = _stats.GetGoalProgress(ExpeditionGoal.Training);
+        int diamonds = _stats.Diamonds, mask = _stats.DeployedCompanionMask, saves = 0;
+        BigDouble heroHp = _hero.CurrentHp;
+        var ranger = party.GetCompanion(CompanionRole.Ranger);
+        Action saved = () => saves++;
+        SaveSystem.Instance.OnSaveCompleted += saved;
+        gold = _stats.Gold;
+        ClickUI(purchaseMode);
+        Check(partyUI.RequestedCount == 10 && saves == 0 && _stats.Gold == gold && _training.RequestedCount == trainingMode,
+            "The actual Party mode button selects x10 without spending, saving or changing hero Training's mode");
+        var quote = _stats.GetCompanionTrainingQuote(CompanionRole.Ranger, 10);
+        Check(quote.Count == 10 && partyUI.TrainingButton(CompanionRole.Ranger).GetComponentInChildren<TextMeshProUGUI>().text
+            .Contains(BigNumberFormatter.Format(quote.Cost))
+            && partyUI.transform.Find("Companion_Ranger/Power").GetComponent<TextMeshProUGUI>().text.Contains("Lv.1 -> Lv.11"),
+            "The actual Party row previews the affordable batch price and resulting trained level");
+        ClickUI(partyUI.TrainingButton(CompanionRole.Ranger));
+        Check(_stats.GetCompanionLevel(CompanionRole.Ranger) == 11 && _stats.Gold == gold - quote.Cost && saves == 1
+            && ReadSceneSave().companionLevels[0] == 11 && party.GetCompanion(CompanionRole.Ranger) == ranger,
+            "One real x10 click trains ten levels, saves once and retains the deployed Ranger actor");
+        ClickUI(purchaseMode);
+        Check(partyUI.RequestedCount == int.MaxValue && saves == 1, "The actual Party mode cycles from x10 to Max without a save");
+        quote = _stats.GetCompanionTrainingQuote(CompanionRole.Mage, int.MaxValue);
+        gold = _stats.Gold;
+        Check(quote.Count > 0 && !_stats.IsCompanionDeployed(CompanionRole.Mage), "The Max scenario previews affordable levels for a benched Mage");
+        ClickUI(partyUI.TrainingButton(CompanionRole.Mage));
+        _trainedMageLevel = 1 + quote.Count;
+        Check(_stats.GetCompanionLevel(CompanionRole.Mage) == _trainedMageLevel && _stats.Gold == gold - quote.Cost
+            && saves == 2 && ReadSceneSave().companionLevels[1] == _trainedMageLevel
+            && _stats.DeployedCompanionMask == mask && _stats.Diamonds == diamonds && _hero.CurrentHp == heroHp
+            && _stats.GetGoalProgress(ExpeditionGoal.Training) == trainingGoal,
+            "A real Max click buys exactly its quote and saves once while preserving deployment, leader HP and training goals");
+        ClickUI(purchaseMode);
+        Check(partyUI.RequestedCount == 1 && saves == 2, "Party purchase mode cycles back to x1");
+        SaveSystem.Instance.OnSaveCompleted -= saved;
+        ClickUI(purchaseMode);
         foreach (var text in partyUI.GetComponentsInChildren<TextMeshProUGUI>())
         {
             text.ForceMeshUpdate();
@@ -442,6 +685,37 @@ public static class CombatPlayValidation
         ClickUI(Get<Button>(_ui, "_tabGoalsBtn"));
         _waitFrame = Time.frameCount + 4;
         _phase = Phase.Goals;
+    }
+
+    private static void ValidateAutomaticTrainingControls()
+    {
+        _training.RefreshUI();
+        var auto = _training.transform.Find("AutoTraining").GetComponent<Button>();
+        Check(auto.interactable && !GetWorldRect(auto.transform as RectTransform).Overlaps(
+            GetWorldRect(Get<Button>(_training, "_purchaseModeBtn").transform as RectTransform)),
+            "Automatic training unlocks at stage five without covering the manual purchase mode");
+        ClickUI(auto);
+        Check(_stats.AutomationMode == TrainingAutomationMode.Balanced
+            && ReadSceneSave().trainingAutomationMode == (int)TrainingAutomationMode.Balanced,
+            "A real Auto Training click opts into Balanced and saves the preference");
+        int before = _stats.AtkLevel + _stats.HpLevel;
+        Check(_stats.TickTrainingAutomation(TrainingAutomation.Interval) && _stats.AtkLevel + _stats.HpLevel == before + 1,
+            "The actual scene buys one real training level when automatic farming reaches its interval");
+        var stored = ReadSceneSave();
+        Check(stored.atkLevel == _stats.AtkLevel && stored.hpLevel == _stats.HpLevel && _stats.Gold >= TrainingAutomation.GoldReserve,
+            "Automatic training saves its purchased levels while retaining the advertised gold reserve");
+        ClickUI(auto);
+        Check(_stats.AutomationMode == TrainingAutomationMode.Attack, "Auto Training cycles to ATK mode");
+        ClickUI(auto);
+        Check(_stats.AutomationMode == TrainingAutomationMode.Health, "Auto Training cycles to HP mode");
+        ClickUI(auto);
+        Check(_stats.AutomationMode == TrainingAutomationMode.Off && ReadSceneSave().trainingAutomationMode == 0,
+            "The player can return to manual training and the saved preference stops automatic spending");
+        foreach (var label in _training.GetComponentsInChildren<TextMeshProUGUI>())
+        {
+            label.ForceMeshUpdate();
+            Check(!label.isTextOverflowing, "Automatic training leaves every training label readable: " + label.name);
+        }
     }
 
     private static void ValidateGoalsControls()
@@ -569,8 +843,17 @@ public static class CombatPlayValidation
         if (Time.time >= _nextPurchase)
         {
             _nextPurchase = Time.time + 5;
-            _stats.PurchaseUpgrades(TrainingStat.Health, 1);
-            _stats.PurchaseUpgrades(TrainingStat.Attack, 1);
+            if (!_automationExercised && _stage.CurrentStage >= TrainingAutomation.UnlockStage)
+            {
+                _automationStartingLevels = _stats.AtkLevel + _stats.HpLevel;
+                _automationExercised = _stats.SetTrainingAutomation(TrainingAutomationMode.Balanced);
+                SaveSystem.Instance.SaveGame();
+            }
+            if (!_automationExercised)
+            {
+                _stats.PurchaseUpgrades(TrainingStat.Health, 1);
+                _stats.PurchaseUpgrades(TrainingStat.Attack, 1);
+            }
             if (!_hero.IsDead && _hero.CurrentHp >= _hero.MaxHp * 0.65 && _stage.IsBossReady)
                 _stage.SetAutoChallengeBoss(true);
             _highestStage = Math.Max(_highestStage, _stage.CurrentStage);
@@ -587,6 +870,9 @@ public static class CombatPlayValidation
         if (Time.time - _runStarted < 600f) return;
 
         Check(_highestStage >= 3, "Ten-minute simulated play progresses beyond the initial stage");
+        Check(_automationExercised && _stats.AutomationMode == TrainingAutomationMode.Balanced
+            && _stats.AtkLevel + _stats.HpLevel > _automationStartingLevels,
+            "Prolonged play unlocks automatic training and continues actual progression through farming and boss encounters");
         Check(_stats.Gold >= 0 && _stats.Diamonds >= 0, "Progression never produces negative currency");
         Check(_hero.CurrentHp >= 0 && _hero.CurrentHp <= _hero.MaxHp, "Hero health stays within bounds");
         var trail = _hero.GetComponent<GhostTrail>();
@@ -645,6 +931,140 @@ public static class CombatPlayValidation
         ClickUI(qualityFilter);
         Check(content.GetComponentsInChildren<ItemCardUI>().Length == _fullInventoryCardCount,
             "Returning to all qualities restores the full expanded catalogue");
+        var input = inventory.SearchInput;
+        Check(input != null && inventory.ResetButton != null && input.characterLimit == EquipmentSearch.MaxQueryLength
+            && !input.richText && !input.restoreOriginalTextOnEscape,
+            "Equipment provides a bounded literal-text search field and a reset control");
+        var searchHit = RaycastUI((RectTransform)input.transform, out var searchPointer);
+        Check(ExecuteEvents.GetEventHandler<IPointerClickHandler>(searchHit) == input.gameObject,
+            "The visible equipment search field receives pointer input");
+        ExecuteEvents.Execute(input.gameObject, searchPointer, ExecuteEvents.pointerDownHandler);
+        ExecuteEvents.Execute(input.gameObject, searchPointer, ExecuteEvents.pointerUpHandler);
+        ExecuteEvents.Execute(input.gameObject, searchPointer, ExecuteEvents.pointerClickHandler);
+        _waitFrame = Time.frameCount + 4;
+        _phase = Phase.InventorySearch;
+    }
+
+    private static void ValidateInventorySearch()
+    {
+        var inventory = UnityEngine.Object.FindObjectOfType<InventoryTabUI>();
+        var input = inventory.SearchInput;
+        Check(input.isFocused, "Clicking the actual search field focuses it for typing");
+        var gold = _stats.Gold;
+        int diamonds = _stats.Diamonds, copies = _stats.OwnedItems.Values.Sum(), saves = 0;
+        Action saved = () => saves++;
+        SaveSystem.Instance.OnSaveCompleted += saved;
+        var scroll = inventory.GetComponent<ScrollRect>();
+        scroll.verticalNormalizedPosition = 0;
+        scroll.velocity = new Vector2(0, 300);
+        input.text = "  EPIC weapon  ";
+        int expected = _stats.Database.items.Count(item => item.rarity == Rarity.Epic && item.slot == EquipmentSlot.Weapon);
+        var content = Get<Transform>(inventory, "_itemsContainer");
+        var cards = content.GetComponentsInChildren<ItemCardUI>();
+        Check(expected > 0 && inventory.VisibleItemCount == expected && cards.Length == expected
+            && cards.All(card => Get<EquipmentDataSO>(card, "_data").rarity == Rarity.Epic
+                && Get<EquipmentDataSO>(card, "_data").slot == EquipmentSlot.Weapon),
+            "Typing mixed-case words immediately shows only owned Epic weapons");
+        Check(scroll.velocity == Vector2.zero && Mathf.Abs(scroll.verticalNormalizedPosition - 1) < 0.001f,
+            "Changing search stops momentum and brings the first result into view immediately");
+        var summary = inventory.transform.Find("InventorySearchSummary").GetComponent<TextMeshProUGUI>();
+        Check(summary.text.Contains($"{expected:N0} / {_fullInventoryCardCount:N0}"),
+            "The search summary reports matching equipment against the owned collection");
+        var quality = Get<Button>(inventory, "_qualityFilterButton");
+        ClickUI(quality);
+        var empty = inventory.transform.Find("InventoryEmptyState").GetComponent<TextMeshProUGUI>();
+        Check(inventory.VisibleItemCount == 0 && empty.gameObject.activeInHierarchy && empty.text.Contains("NO EQUIPMENT MATCHES"),
+            "Conflicting search and quality filters explain why no equipment is shown");
+        ClickUI(quality);
+        ClickUI(quality);
+        Check(inventory.VisibleItemCount == expected, "Selecting Epic quality combines with the existing text search");
+        var slot = Get<Button>(inventory, "_filterButton");
+        ClickUI(slot);
+        Check(inventory.VisibleItemCount == expected, "A compatible slot filter retains every matching weapon");
+        ClickUI(slot);
+        Check(inventory.VisibleItemCount == 0 && empty.gameObject.activeInHierarchy,
+            "Search, slot and quality filters all apply together");
+        ClickUI(inventory.ResetButton);
+        Check(input.text == "" && inventory.VisibleItemCount == _fullInventoryCardCount && !empty.gameObject.activeSelf
+            && slot.GetComponentInChildren<TextMeshProUGUI>().text == "ALL EQUIPMENT"
+            && quality.GetComponentInChildren<TextMeshProUGUI>().text == "ALL QUALITIES",
+            "A real Reset click clears text, slot and quality filters together");
+        input.text = "<b>epic</b>";
+        Check(inventory.VisibleItemCount == 0 && !input.textComponent.richText,
+            "Search input treats rich-text markup as literal player text");
+        input.text = "";
+        var typedCharacter = new Event { type = EventType.KeyDown, keyCode = KeyCode.X, character = 'x' };
+        for (int i = 0; i < EquipmentSearch.MaxQueryLength + 10; i++) input.ProcessEvent(typedCharacter);
+        Check(input.text.Length == EquipmentSearch.MaxQueryLength && inventory.VisibleItemCount == 0,
+            "Typing beyond the query limit retains only 64 characters without matching unrelated equipment");
+        input.text = "epic weapon";
+        Check(content.GetComponentsInChildren<ItemCardUI>(true).Length == _fullInventoryCardCount
+            && content.GetComponentsInChildren<ItemCardUI>().All(card => _fullInventoryCardInstances.Contains(card.GetInstanceID())),
+            "Typing, empty results and reset reuse the complete inventory card pool");
+        SaveSystem.Instance.OnSaveCompleted -= saved;
+        Check(saves == 0 && _stats.Gold == gold && _stats.Diamonds == diamonds && _stats.OwnedItems.Values.Sum() == copies,
+            "Browsing search and filters neither saves transactions nor changes currencies or ownership");
+        _ui.SwitchTab(NavTab.Training);
+        _ui.SwitchTab(NavTab.Inventory);
+        _waitFrame = Time.frameCount + 4;
+        _phase = Phase.SearchRestored;
+    }
+
+    private static void ValidateSearchRestored()
+    {
+        var inventory = UnityEngine.Object.FindObjectOfType<InventoryTabUI>();
+        Check(inventory.SearchInput.text == "epic weapon" && inventory.VisibleItemCount > 0
+            && inventory.GetComponentsInChildren<TMP_InputField>(true).Length == 1,
+            "Leaving and reopening Equipment preserves the query without duplicating controls");
+        var scroll = inventory.GetComponent<ScrollRect>();
+        Rect searchBounds = GetWorldRect((RectTransform)inventory.SearchInput.transform);
+        scroll.verticalNormalizedPosition = 0;
+        Canvas.ForceUpdateCanvases();
+        Check(GetWorldRect((RectTransform)inventory.SearchInput.transform) == searchBounds,
+            "The search toolbar stays fixed while equipment results scroll beneath it");
+        var summary = inventory.transform.Find("InventorySearchSummary") as RectTransform;
+        var hit = RaycastUI(summary, out var pointer);
+        Check(hit.GetComponentInParent<ItemCardUI>() == null,
+            "The toolbar blocks scrolled equipment cards from receiving clicks through its background");
+        scroll.verticalNormalizedPosition = 1;
+        foreach (var label in new[] { inventory.SearchInput.textComponent, summary.GetComponent<TextMeshProUGUI>(),
+            inventory.ResetButton.GetComponentInChildren<TextMeshProUGUI>() })
+        {
+            label.ForceMeshUpdate();
+            Check(!label.isTextOverflowing, "Equipment search text fits its control: " + label.name);
+        }
+        var card = Get<Transform>(inventory, "_itemsContainer").GetComponentsInChildren<ItemCardUI>().First();
+        _searchedItemId = Get<EquipmentDataSO>(card, "_data").itemId;
+        ClickUI(Get<Button>(card, "_detailsBtn"));
+        _waitFrame = Time.frameCount + 4;
+        _phase = Phase.SearchDetails;
+    }
+
+    private static void ValidateSearchDetails()
+    {
+        var details = UnityEngine.Object.FindObjectOfType<EquipmentDetailsUI>();
+        Check(details != null && details.IsOpen && details.SelectedItemId == _searchedItemId,
+            "Details opens the exact item displayed by a reused search-result card");
+        var inventory = UnityEngine.Object.FindObjectOfType<InventoryTabUI>();
+        int count = inventory.VisibleItemCount;
+        ClickUI(Get<Button>(details, "_equipBtn"));
+        Check(inventory.SearchInput.text == "epic weapon" && inventory.VisibleItemCount == count
+            && Get<Transform>(inventory, "_itemsContainer").GetComponentsInChildren<ItemCardUI>()
+                .All(card => _fullInventoryCardInstances.Contains(card.GetInstanceID())),
+            "Changing equipment through a search result preserves the query, matching items and pooled cards");
+        ClickUI(Get<Button>(details, "_closeBtn"));
+        _waitFrame = Time.frameCount + 4;
+        _phase = Phase.SearchReset;
+    }
+
+    private static void ValidateSearchReset()
+    {
+        var inventory = UnityEngine.Object.FindObjectOfType<InventoryTabUI>();
+        ClickUI(inventory.ResetButton);
+        var cards = Get<Transform>(inventory, "_itemsContainer").GetComponentsInChildren<ItemCardUI>();
+        Check(inventory.VisibleItemCount == _fullInventoryCardCount && cards.Length == _fullInventoryCardCount
+            && cards.All(card => _fullInventoryCardInstances.Contains(card.GetInstanceID())),
+            "Reset after inspecting and equipping a search result restores the entire existing collection");
         _waitFrame = Time.frameCount + 4;
         _phase = Phase.EquipReusedItem;
     }
@@ -755,15 +1175,277 @@ public static class CombatPlayValidation
         inventory.ShowItemDetails(_stats.Database.GetItemById(_enhancedItemId));
         _ui.SwitchTab(NavTab.Training);
         Check(!_itemDetails.IsOpen, "Leaving Equipment closes its modal");
+        _ui.SwitchTab(NavTab.Inventory);
+        _waitFrame = Time.frameCount + 4;
+        _phase = Phase.LoadoutsOpen;
+    }
+
+    private static void OpenLoadouts()
+    {
+        var inventory = UnityEngine.Object.FindObjectOfType<InventoryTabUI>();
+        var controls = new[] { Get<Button>(inventory, "_filterButton"), Get<Button>(inventory, "_qualityFilterButton"), inventory.LoadoutsButton };
+        for (int i = 0; i < controls.Length; i++)
+        {
+            var rect = (RectTransform)controls[i].transform;
+            Check(rect.rect.height >= 60 && rect.rect.width >= 200, "Equipment toolbar controls keep readable touch targets");
+            for (int j = i + 1; j < controls.Length; j++)
+                Check(!GetWorldRect(rect).Overlaps(GetWorldRect((RectTransform)controls[j].transform)), "Equipment sets and filters have separate clickable areas");
+        }
+        ClickUI(inventory.LoadoutsButton);
+        _waitFrame = Time.frameCount + 4;
+        _phase = Phase.LoadoutsActions;
+    }
+
+    private static void ValidateLoadoutActions()
+    {
+        var popup = UnityEngine.Object.FindObjectOfType<EquipmentLoadoutsUI>();
+        Check(popup != null && popup.IsOpen && !popup.ApplyButton(0).interactable && !popup.ApplyButton(1).interactable,
+            "The actual gear-sets button opens two empty sets without changing equipment");
+        var navigation = Get<Button>(_ui, "_tabGoalsBtn");
+        var hit = RaycastUI((RectTransform)navigation.transform, out var pointer);
+        Check(ExecuteEvents.GetEventHandler<IPointerClickHandler>(hit) != navigation.gameObject,
+            "The gear-sets modal blocks input to underlying navigation");
+        var equipped = _stats.EquippedItems.ToDictionary(pair => pair.Key, pair => pair.Value);
+        ClickUI(popup.SaveButton(0));
+        Check(_stats.IsEquipmentLoadoutCurrent(0) && ReadSceneSave().equipmentLoadouts[0] != null,
+            "The actual Save Current button immediately persists the farming equipment set");
+        foreach (EquipmentSlot slot in Enum.GetValues(typeof(EquipmentSlot))) _stats.UnequipItem(slot);
+        ClickUI(popup.SaveButton(1));
+        Check(_stats.IsEquipmentLoadoutCurrent(1) && _stats.EquippedItems.Count == 0,
+            "The real modal saves a deliberately empty set without granting default equipment");
+        var gold = _stats.Gold;
+        int diamonds = _stats.Diamonds;
+        double ratio = (double)(_hero.CurrentHp / _hero.MaxHp);
+        Check(_stats.TryPreviewEquipmentLoadout(0, out var preview), "The real scene can preview the saved farming set");
+        int saves = 0;
+        Action saved = () => saves++;
+        SaveSystem.Instance.OnSaveCompleted += saved;
+        ClickUI(popup.ApplyButton(0));
+        SaveSystem.Instance.OnSaveCompleted -= saved;
+        Check(saves == 1 && _stats.EquippedItems.Count == equipped.Count
+            && equipped.All(pair => _stats.EquippedItems.TryGetValue(pair.Key, out var item) && item == pair.Value),
+            "The actual Apply button restores all equipment in one immediately saved transaction");
+        Check(_stats.TotalAtk == preview.Attack && _stats.TotalHp == preview.Health
+            && Math.Abs((double)(_hero.CurrentHp / _hero.MaxHp) - ratio) < 0.00001
+            && _stats.Gold == gold && _stats.Diamonds == diamonds,
+            "Gear-set preview matches live stats while retaining HP percentage and balances");
+        var rider = _hero.transform.Find("VisualRoot/Character/Rider");
+        foreach (var item in equipped.Values)
+        {
+            Check(_hero.GetComponentsInChildren<SpriteRenderer>().Any(renderer => renderer.enabled && !renderer.forceRenderingOff
+                && renderer.sprite == item.DisplaySprite), "Applying a saved set restores its character visual: " + item.itemId);
+            foreach (var part in item.VisualParts)
+            {
+                var renderer = rider.Find(part.rendererPath).GetComponent<SpriteRenderer>();
+                Check(renderer.gameObject.activeInHierarchy && renderer.enabled && renderer.sprite == part.sprite,
+                    "Applying a saved set restores multipart visuals: " + part.rendererPath);
+            }
+        }
+        var inventory = UnityEngine.Object.FindObjectOfType<InventoryTabUI>();
+        var cards = Get<Transform>(inventory, "_itemsContainer").GetComponentsInChildren<ItemCardUI>();
+        Check(cards.Length == _fullInventoryCardCount && cards.All(card => _fullInventoryCardInstances.Contains(card.GetInstanceID())),
+            "Applying an equipment set reuses the entire inventory card pool");
+        foreach (var label in popup.GetComponentsInChildren<TextMeshProUGUI>())
+        {
+            label.ForceMeshUpdate();
+            Check(!label.isTextOverflowing, "Gear-set text fits its modal: " + label.name);
+        }
+        ClickUI(popup.transform.Find("Card/Close").GetComponent<Button>());
+        Check(!popup.IsOpen, "The actual Close button dismisses the gear-sets modal");
+        _waitFrame = Time.frameCount + 4;
+        _phase = Phase.LoadoutsClose;
+    }
+
+    private static void FinishLoadouts()
+    {
+        var inventory = UnityEngine.Object.FindObjectOfType<InventoryTabUI>();
+        ClickUI(inventory.LoadoutsButton);
+        Check(UnityEngine.Object.FindObjectsOfType<EquipmentLoadoutsUI>().Length == 1,
+            "Reopening gear sets reuses a single modal");
+        _ui.SwitchTab(NavTab.Training);
+        Check(!UnityEngine.Object.FindObjectsOfType<EquipmentLoadoutsUI>(true).Single().IsOpen,
+            "Leaving Equipment closes the gear-sets modal");
+        _waitFrame = Time.frameCount + 4;
+        _phase = Phase.SkillTrainingOpen;
+    }
+
+    private static void OpenSkillTraining()
+    {
+        var training = UnityEngine.Object.FindObjectOfType<TrainingTabUI>();
+        var button = training.SkillTrainingButton;
+        var rect = (RectTransform)button.transform;
+        Check(rect.rect.height >= 50 && rect.rect.width >= 200
+            && !GetWorldRect(rect).Overlaps(GetWorldRect(training.transform.Find("AutoTraining") as RectTransform))
+            && !GetWorldRect(rect).Overlaps(GetWorldRect(Get<TextMeshProUGUI>(training, "_stanceDescription").rectTransform))
+            && !GetWorldRect(rect).Overlaps(GetWorldRect(Get<Button>(training, "_purchaseModeBtn").transform as RectTransform)),
+            "Skill Training has a separate touch target beside the stance description and above purchase controls");
+        ClickUI(button);
+        _waitFrame = Time.frameCount + 4;
+        _phase = Phase.SkillTrainingActions;
+    }
+
+    private static void ValidateSkillTrainingActions()
+    {
+        var popup = UnityEngine.Object.FindObjectOfType<SkillTrainingUI>();
+        Check(popup != null && popup.IsOpen && Enumerable.Range(0, SkillTraining.Count).All(slot => popup.UpgradeButton(slot) != null),
+            "Training opens six independent skill upgrade rows through the actual pointer button");
+        var navigation = Get<Button>(_ui, "_tabGoalsBtn");
+        var hit = RaycastUI((RectTransform)navigation.transform, out var pointer);
+        Check(ExecuteEvents.GetEventHandler<IPointerClickHandler>(hit) != navigation.gameObject,
+            "The Skill Training modal blocks underlying navigation input");
+        // Keep a real cooldown running while training to verify that purchases cannot grant a free cast.
+        var skills = SkillManager.Instance;
+        float[] cooldowns = (float[])typeof(SkillManager).GetField("_cooldownTimers", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(skills);
+        cooldowns[0] = 2f;
+        var gold = _stats.Gold;
+        int diamonds = _stats.Diamonds;
+        BigDouble cost = _stats.GetSkillUpgradeCost(SkillType.Whirlwind);
+        int level = _stats.GetSkillLevel(SkillType.Whirlwind);
+        int saves = 0;
+        Action saved = () => saves++;
+        SaveSystem.Instance.OnSaveCompleted += saved;
+        ClickUI(popup.UpgradeButton(0));
+        SaveSystem.Instance.OnSaveCompleted -= saved;
+        Check(_stats.GetSkillLevel(SkillType.Whirlwind) == level + 1 && _stats.Gold == gold - cost
+            && _stats.Diamonds == diamonds && saves == 1 && ReadSceneSave().skillLevels[(int)SkillType.Whirlwind] == level + 1,
+            "A real skill upgrade click buys one displayed level and saves it immediately");
+        Check(skills.GetCooldownRemaining(0) == 2f && _stats.GetSkillLevel(SkillType.ThunderStrike) == 1,
+            "Skill training preserves active cooldowns and other skills' independent levels");
+        ClickUI(popup.UpgradeButton(3));
+        Check(_stats.GetSkillLevel(SkillType.BloodRush) == 2, "The real Blood Rush upgrade buys its next duration and damage tier");
+        foreach (var label in popup.GetComponentsInChildren<TextMeshProUGUI>())
+        {
+            label.ForceMeshUpdate();
+            Check(!label.isTextOverflowing, "Skill training text fits its modal: " + label.name);
+        }
+        ClickUI(popup.transform.Find("Card/Close").GetComponent<Button>());
+        Check(!popup.IsOpen, "The Skill Training Close button dismisses its modal");
+        _waitFrame = Time.frameCount + 4;
+        _phase = Phase.SkillTrainingClose;
+    }
+
+    private static void FinishSkillTraining()
+    {
+        var training = UnityEngine.Object.FindObjectOfType<TrainingTabUI>();
+        ClickUI(training.SkillTrainingButton);
+        Check(UnityEngine.Object.FindObjectsOfType<SkillTrainingUI>().Length == 1,
+            "Reopening Skill Training reuses the existing modal");
+        var popup = UnityEngine.Object.FindObjectOfType<SkillTrainingUI>();
+        _ui.SwitchTab(NavTab.Inventory);
+        Check(!popup.IsOpen, "Leaving Training closes its skill modal");
+        _ui.SwitchTab(NavTab.Training);
         SaveSystem.Instance.SaveGame();
         Check(SaveSystem.Instance.LoadGame(), "Actual scene can save and reload after prolonged play");
+        Check(_stats.GetSkillLevel(SkillType.Whirlwind) == 2 && _stats.GetSkillLevel(SkillType.BloodRush) == 2
+            && _stats.GetSkillLevel(SkillType.ThunderStrike) == 1,
+            "The actual scene reload restores independently trained skill levels");
+        Check(_stats.IsEquipmentLoadoutCurrent(0) && _stats.HasEquipmentLoadout(1)
+            && _stats.CopyEquipmentLoadouts()[1].itemIds.All(string.IsNullOrEmpty),
+            "The actual scene reload preserves both the equipped farming set and intentionally empty boss set");
+        Check(_stats.AdventureClaims == 1, "Prolonged play and reload preserve the journey's claimed reward");
+        Check(_stats.AutomationMode == TrainingAutomationMode.Balanced,
+            "Prolonged play and reload preserve the player's automatic training preference");
         Check(_stats.GetItemEnhancementLevel(_enhancedItemId) == 1,
             "The actual scene reloads its enhanced item level");
-        Check(_stats.GetCompanionLevel(CompanionRole.Ranger) == 1 && _stats.IsCompanionDeployed(CompanionRole.Priest)
-            && !_stats.IsCompanionDeployed(CompanionRole.Mage), "Prolonged play retains the chosen support formation");
+        Check(_stats.GetCompanionLevel(CompanionRole.Ranger) == 11 && _stats.GetCompanionLevel(CompanionRole.Mage) == _trainedMageLevel
+            && _stats.IsCompanionDeployed(CompanionRole.Priest) && !_stats.IsCompanionDeployed(CompanionRole.Mage)
+            && UnityEngine.Object.FindObjectsOfType<PartyTabUI>(true).Single().RequestedCount == 10,
+            "Prolonged play and reload retain bulk-trained levels, the chosen formation and the Party session's batch mode");
         Check(_stats.GetClaimedGoalTiers(ExpeditionGoal.Training) == 1
             && _stats.GetGoalProgress(ExpeditionGoal.Enemies) >= 10,
             "Prolonged play and save reload retain claimed goals and continue combat progress");
+        _ui.SwitchTab(NavTab.Goals);
+        _waitFrame = Time.frameCount + 4;
+        _phase = Phase.JournalOpen;
+    }
+
+    private static void OpenJournal()
+    {
+        var goals = UnityEngine.Object.FindObjectOfType<GoalsTabUI>();
+        Check(goals.JournalButton != null, "Goals exposes the Journey journal without adding a navigation tab");
+        var guide = UnityEngine.Object.FindObjectOfType<AdventureGuideUI>();
+        Check(!GetWorldRect((RectTransform)goals.JournalButton.transform).Overlaps(GetWorldRect((RectTransform)guide.transform)),
+            "The Journey strip stays clear of the journal's header button even in a short Game view");
+        ClickUI(goals.JournalButton);
+        _waitFrame = Time.frameCount + 4;
+        _phase = Phase.JournalActions;
+    }
+
+    private static void ValidateJournalActions()
+    {
+        var journal = UnityEngine.Object.FindObjectOfType<AdventureJournalUI>();
+        Check(journal != null && journal.IsOpen && journal.Scroll.content.childCount == AdventurePath.Count,
+            "A real Journey click opens all twenty-two objectives in one reusable journal");
+        var scroll = journal.Scroll;
+        Check(scroll.vertical && !scroll.horizontal && scroll.content.rect.height > scroll.viewport.rect.height,
+            "The full Journey roadmap uses a vertical scroll view");
+        scroll.verticalNormalizedPosition = 1;
+        var hit = RaycastUI(scroll.viewport, out var pointer);
+        var receiver = ExecuteEvents.GetEventHandler<IScrollHandler>(hit);
+        Check(receiver == scroll.gameObject, "Objective rows forward scroll input to the journal");
+        float previous = scroll.content.anchoredPosition.y;
+        pointer.scrollDelta = new Vector2(0, -8);
+        ExecuteEvents.Execute(receiver, pointer, ExecuteEvents.scrollHandler);
+        Check(scroll.content.anchoredPosition.y > previous, "Actual wheel input moves the Journey objective list");
+        scroll.StopMovement();
+        scroll.verticalNormalizedPosition = 0;
+        Canvas.ForceUpdateCanvases();
+        Check(GetWorldRect((RectTransform)scroll.content.GetChild(AdventurePath.Count - 1)).Overlaps(GetWorldRect(scroll.viewport)),
+            "Scrolling to the bottom reveals the stage-one-hundred objective");
+        var navigation = Get<Button>(_ui, "_tabTrainingBtn");
+        var navHit = RaycastUI((RectTransform)navigation.transform, out var navPointer);
+        Check(ExecuteEvents.GetEventHandler<IPointerClickHandler>(navHit) != navigation.gameObject,
+            "The Journey journal blocks underlying navigation input");
+        if (_stats.HpLevel < 5)
+        {
+            _stats.AddGold(10000, false);
+            _stats.PurchaseUpgrades(TrainingStat.Health, 5 - _stats.HpLevel);
+        }
+        journal.Refresh();
+        Check(_stats.AdventureClaims == 1 && journal.ClaimButton.interactable, "Current HP training makes the journal's next sequential reward ready");
+        var reward = AdventurePath.Reward(1);
+        var gold = _stats.Gold;
+        int diamonds = _stats.Diamonds, saves = 0;
+        Action saved = () => saves++;
+        SaveSystem.Instance.OnSaveCompleted += saved;
+        ClickUI(journal.ClaimButton);
+        SaveSystem.Instance.OnSaveCompleted -= saved;
+        Check(_stats.AdventureClaims == 2 && _stats.Gold == gold + reward.Gold && _stats.Diamonds == diamonds + reward.Diamonds
+            && saves == 1 && ReadSceneSave().adventureClaims == 2,
+            "A real journal claim pays the displayed sequential reward once and saves immediately");
+        foreach (var text in journal.GetComponentsInChildren<TextMeshProUGUI>())
+        {
+            text.ForceMeshUpdate();
+            Check(!text.isTextOverflowing, "Journey journal text fits: " + text.name);
+        }
+        ClickUI(journal.FollowButton);
+        Check(!journal.IsOpen && _ui.CurrentTab == NavTab.Party,
+            "The journal's Follow button opens the next objective's Party screen and closes the modal");
+        _waitFrame = Time.frameCount + 4;
+        _phase = Phase.JournalClose;
+    }
+
+    private static void ReopenJournal()
+    {
+        _ui.SwitchTab(NavTab.Goals);
+        UnityEngine.Object.FindObjectOfType<GoalsTabUI>().ShowJournal();
+        Check(UnityEngine.Object.FindObjectsOfType<AdventureJournalUI>().Length == 1,
+            "Reopening the Journey journal reuses its existing objective rows");
+        _waitFrame = Time.frameCount + 4;
+        _phase = Phase.JournalReopened;
+    }
+
+    private static void FinishJournal()
+    {
+        var journal = UnityEngine.Object.FindObjectOfType<AdventureJournalUI>();
+        ClickUI(journal.transform.Find("Card/Close").GetComponent<Button>());
+        Check(!journal.IsOpen, "The journal Close button dismisses its modal");
+        UnityEngine.Object.FindObjectOfType<GoalsTabUI>().ShowJournal();
+        _ui.SwitchTab(NavTab.Training);
+        Check(!journal.IsOpen, "Leaving Goals closes its Journey journal");
+        SaveSystem.Instance.SaveGame();
+        Check(SaveSystem.Instance.LoadGame() && _stats.AdventureClaims == 2,
+            "Journal claims survive a real scene save roundtrip without replaying previous rewards");
         SaveSystem.Instance.DeleteSave();
         _combatScene = _hero.gameObject.scene;
         SceneManager.SetActiveScene(SceneManager.CreateScene("Validation Complete"));
@@ -790,6 +1472,13 @@ public static class CombatPlayValidation
         var info = target.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic);
         if (info == null) throw new Exception($"Missing field {target.GetType().Name}.{field}.");
         return (T)info.GetValue(target);
+    }
+
+    private static GameSaveData ReadSceneSave()
+    {
+        var save = SaveSystem.Instance;
+        string filename = (string)save.GetType().GetField("_saveFileName", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(save);
+        return JsonUtility.FromJson<GameSaveData>(File.ReadAllText(Path.Combine(Application.persistentDataPath, filename)));
     }
 
     private static Rect CardRect(RectTransform rect, Transform card)

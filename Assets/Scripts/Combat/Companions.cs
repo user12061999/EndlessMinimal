@@ -22,6 +22,7 @@ namespace BerserkIdle.Combat
         public static float Power(CompanionRole role, int level) =>
             (role == CompanionRole.Ranger ? 0.45f : role == CompanionRole.Mage ? 0.65f : 0.04f)
             * (1f + Mathf.Max(0, level - 1) * 0.1f);
+        public static float HealingFraction(int level) => level <= 0 ? 0f : Mathf.Min(0.15f, Power(CompanionRole.Priest, level));
         public static string Description(CompanionRole role) => role == CompanionRole.Ranger ? "Single-target shots · every 1.2s"
             : role == CompanionRole.Mage ? "Area magic around the target · every 2.4s" : "Heals the injured leader · every 4s";
     }

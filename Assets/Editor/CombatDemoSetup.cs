@@ -245,6 +245,13 @@ namespace BerserkIdle.Editor
             canvas.planeDistance = 1f;
             canvas.sortingOrder = Mathf.Max(canvas.sortingOrder, UIManager.HudSortingOrder);
             EditorUtility.SetDirty(canvas);
+            var scaler = canvas.GetComponent<CanvasScaler>();
+            if (scaler != null)
+            {
+                Undo.RecordObject(scaler, "Keep portrait HUD controls separate at every aspect ratio");
+                scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+                EditorUtility.SetDirty(scaler);
+            }
             if (offline != null && offline.gameObject != canvas.gameObject)
             {
                 var listener = Undo.AddComponent<OfflineRewardPopupUI>(canvas.gameObject);
@@ -465,12 +472,22 @@ namespace BerserkIdle.Editor
                 bool goalsPanel = tr.GetComponent<GoalsTabUI>() != null;
                 bool goalsTab = trainingTab != null && tr.parent == trainingTab.transform.parent && tr.name == "TabGoals";
                 bool itemDetails = tr.GetComponent<EquipmentDetailsUI>() != null;
+                bool equipmentLoadouts = tr.GetComponent<EquipmentLoadoutsUI>() != null;
+                bool loadoutsButton = tr.name == "InventoryLoadouts" && tr.parent != null && tr.parent.GetComponent<InventoryTabUI>() != null;
+                bool adventureGuide = tr.GetComponent<AdventureGuideUI>() != null;
+                bool adventureJournal = tr.GetComponent<AdventureJournalUI>() != null;
+                bool automaticTraining = tr.name == "AutoTraining" && tr.parent != null && tr.parent.GetComponent<TrainingTabUI>() != null;
+                bool skillTraining = tr.GetComponent<SkillTrainingUI>() != null
+                    || (tr.name == "SkillTraining" && tr.parent != null && tr.parent.GetComponent<TrainingTabUI>() != null);
                 bool qualityFilter = tr.name == "InventoryQualityFilter" && tr.parent != null
                     && tr.parent.GetComponent<InventoryTabUI>() != null;
+                bool inventorySearch = (tr.name == "InventoryToolbar" || tr.name == "InventorySearch" || tr.name == "InventoryResetFilters"
+                    || tr.name == "InventorySearchSummary" || tr.name == "InventoryEmptyState")
+                    && tr.parent != null && tr.parent.GetComponent<InventoryTabUI>() != null;
                 bool skillPulse = tr.name.StartsWith("Skill Pulse ", StringComparison.Ordinal) && tr.parent != null
                     && tr.parent.GetComponent<SkillVisuals>() != null && tr.GetComponent<LineRenderer>() != null;
                 bool oldGhost = tr.name == "GhostFrame" && tr.parent == null && tr.GetComponent<SpriteRenderer>() != null;
-                if (poolRoot || clone || partyPanel || partyTab || goalsPanel || goalsTab || itemDetails || qualityFilter || skillPulse || oldGhost) candidates.Add(tr.gameObject);
+                if (poolRoot || clone || partyPanel || partyTab || goalsPanel || goalsTab || itemDetails || equipmentLoadouts || loadoutsButton || adventureGuide || adventureJournal || automaticTraining || skillTraining || qualityFilter || inventorySearch || skillPulse || oldGhost) candidates.Add(tr.gameObject);
             }
             var roots = new List<GameObject>();
             foreach (var candidate in candidates)

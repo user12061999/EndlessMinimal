@@ -19,6 +19,7 @@ namespace BerserkIdle.Combat
         public static string LastBossEndReason { get; private set; } = "none";
         public static int DeathsThisRun { get; private set; }
         public static int BossFailures { get; private set; }
+        public static int BossRetreats { get; private set; }
         public static BigDouble GoldEarnedThisRun { get; private set; }
         public static BigDouble GoldPerSecond => _goldSeconds > 0f ? GoldEarnedThisRun / _goldSeconds : BigDouble.Zero;
         private static float _goldSeconds;
@@ -27,7 +28,7 @@ namespace BerserkIdle.Combat
         public static void Reset()
         {
             LastFarmSeconds = LastBossSeconds = _goldSeconds = 0f;
-            LastBossStage = DeathsThisRun = BossFailures = 0;
+            LastBossStage = DeathsThisRun = BossFailures = BossRetreats = 0;
             LastBossVictory = false;
             LastBossEndReason = "none";
             GoldEarnedThisRun = BigDouble.Zero;
@@ -46,7 +47,7 @@ namespace BerserkIdle.Combat
         private class Sample
         {
             public string utc, kind, reason, goldPerSecond, secondsToTenPercentAtk;
-            public int stage, deaths, bossFailures;
+            public int stage, deaths, bossFailures, bossRetreats;
             public float seconds;
             public bool victory;
         }
@@ -57,7 +58,7 @@ namespace BerserkIdle.Combat
             var sample = new Sample
             {
                 utc = DateTime.UtcNow.ToString("o"), kind = kind, stage = stage, seconds = seconds,
-                victory = victory, reason = reason, deaths = DeathsThisRun, bossFailures = BossFailures,
+                victory = victory, reason = reason, deaths = DeathsThisRun, bossFailures = BossFailures, bossRetreats = BossRetreats,
                 goldPerSecond = GoldPerSecond.ToString(),
                 secondsToTenPercentAtk = SecondsToMeaningfulUpgrade(stats).ToString()
             };
@@ -82,7 +83,8 @@ namespace BerserkIdle.Combat
             LastBossSeconds = Mathf.Max(0f, seconds);
             LastBossVictory = victory;
             LastBossEndReason = reason;
-            if (!victory) BossFailures++;
+            if (reason == "retreat") BossRetreats++;
+            else if (!victory) BossFailures++;
             Write("boss", stage, LastBossSeconds, victory, reason);
             OnChanged?.Invoke();
         }

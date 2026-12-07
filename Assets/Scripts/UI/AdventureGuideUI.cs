@@ -1,0 +1,250 @@
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using BerserkIdle.Combat;
+using BerserkIdle.Core;
+using BerserkIdle.Save;
+using BerserkIdle.Skills;
+using BerserkIdle.Stats;
+
+namespace BerserkIdle.UI
+{
+    /// <summary>A non-blocking objective strip that follows the current combat and journey state.</summary>
+    public class AdventureGuideUI : MonoBehaviour
+    {
+        private TextMeshProUGUI _title, _description, _actionLabel;
+        private Button _action;
+        private StatManager _stats;
+        private StageManager _stage;
+        private HeroController _hero;
+        private float _refreshTimer;
+        private enum GuideAction { None, Training, Equipment, Summon, Party, Goals, Claim, Challenge, Resume, AutoSkills, ViewLoot, Dodge, SkillTraining, Loadouts }
+        private GuideAction _currentAction;
+        public Button ActionButton => _action;
+        public string Title => _title != null ? _title.text : "";
+
+        public void Build(TMP_FontAsset font, Sprite buttonSprite)
+        {
+            if (_title != null) return;
+            var rect = (RectTransform)transform;
+            rect.anchorMin = new Vector2(0.055f, 0);
+            rect.anchorMax = new Vector2(0.945f, 0);
+            rect.sizeDelta = new Vector2(0, 108);
+            // Keep the guide above fixed-height bottom controls even in short editor Game views.
+            rect.anchoredPosition = new Vector2(0, 941);
+            var background = gameObject.AddComponent<Image>();
+            background.color = new Color(0.065f, 0.10f, 0.16f, 0.92f);
+            background.raycastTarget = false;
+            _title = Label("JourneyTitle", font, 0.02f, 0.53f, 0.75f, 0.94f, 25);
+            _title.color = new Color(1f, 0.85f, 0.4f);
+            _description = Label("JourneyDescription", font, 0.02f, 0.08f, 0.75f, 0.51f, 21);
+            _description.enableWordWrapping = true;
+            var action = Area("JourneyAction", 0.77f, 0.15f, 0.98f, 0.85f);
+            var image = action.gameObject.AddComponent<Image>();
+            image.sprite = buttonSprite;
+            image.type = Image.Type.Sliced;
+            image.color = new Color(0.25f, 0.5f, 0.72f);
+            _action = action.gameObject.AddComponent<Button>();
+            _action.targetGraphic = image;
+            _action.navigation = new Navigation { mode = Navigation.Mode.None };
+            _action.onClick.AddListener(Act);
+            _actionLabel = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+            _actionLabel.gameObject.layer = gameObject.layer;
+            _actionLabel.transform.SetParent(action, false);
+            _actionLabel.rectTransform.anchorMin = Vector2.zero;
+            _actionLabel.rectTransform.anchorMax = Vector2.one;
+            _actionLabel.rectTransform.offsetMin = new Vector2(5, 5);
+            _actionLabel.rectTransform.offsetMax = new Vector2(-5, -5);
+            _actionLabel.font = font;
+            _actionLabel.fontSize = 23;
+            _actionLabel.fontSizeMin = 15;
+            _actionLabel.fontSizeMax = 23;
+            _actionLabel.enableAutoSizing = true;
+            _actionLabel.alignment = TextAlignmentOptions.Center;
+            _actionLabel.raycastTarget = false;
+        }
+
+        private void Start()
+        {
+            _stats = StatManager.Instance;
+            _stage = StageManager.Instance;
+            _hero = FindObjectOfType<HeroController>();
+            Refresh();
+        }
+
+        private void Update()
+        {
+            _refreshTimer -= Time.unscaledDeltaTime;
+            if (_refreshTimer > 0) return;
+            _refreshTimer = 0.2f;
+            Refresh();
+        }
+
+        public void Refresh()
+        {
+            if (_stats == null || _stage == null || _title == null) return;
+            if (_hero != null && _hero.IsDead)
+            {
+                Show("RECOVERING", $"Respawn in {_hero.RespawnRemaining:F1}s. Training HP improves survival.", "TRAIN HP", GuideAction.Training);
+                return;
+            }
+            if (_stage.State == StageState.BossFight)
+            {
+                bool charging = _stage.CurrentBoss != null && _stage.CurrentBoss.IsWindingUp;
+                var skills = SkillManager.Instance;
+                bool manual = skills != null && !skills.AutoCast;
+                if (charging && _hero != null && _hero.IsDodging)
+                {
+                    Show("DODGING GROUND SLAM", "Holding outside the warning until impact. Combat resumes automatically.", "DODGING", GuideAction.None);
+                    return;
+                }
+                if (charging && _hero != null && _hero.CanDodge)
+                {
+                    Show("GROUND SLAM · DODGE NOW", "Backstep out of the danger area, or interrupt with a stun skill.", "DODGE", GuideAction.Dodge);
+                    return;
+                }
+                if (charging && _hero != null && _hero.DodgeRemaining > 0f && !manual)
+                {
+                    Show("BOSS IS CHARGING", "Dodge is cooling down. Use a stun skill or stay outside the red area.",
+                        $"DODGE\n{_hero.DodgeRemaining:F1}s", GuideAction.None);
+                    return;
+                }
+                Show(charging ? "BOSS IS CHARGING" : "BOSS FIGHT", charging
+                    ? "Use Thunder Strike or Berserk Roar to interrupt; stay outside the red area."
+                    : $"Win within {_stage.BossTimeRemaining:F1}s, or retreat to prepare your build.",
+                    manual ? "AUTO SKILLS" : "FIGHTING", manual ? GuideAction.AutoSkills : GuideAction.None);
+                return;
+            }
+            if (_stats.PendingBossLoot != null)
+            {
+                Show($"STAGE {_stats.PendingBossLootStage} · BONUS EQUIPMENT", _stats.PendingBossLoot.DisplayName
+                    + " · Added to your collection. Inspect before equipping.", "VIEW LOOT", GuideAction.ViewLoot);
+                return;
+            }
+            if (_stats.CanClaimAdventure)
+            {
+                GoalReward reward = AdventurePath.Reward(_stats.AdventureClaims);
+                Show($"JOURNEY {_stats.AdventureClaims + 1}/{AdventurePath.Count} COMPLETE",
+                    $"{AdventurePath.Title(_stats.AdventureClaims)} · +{BigNumberFormatter.Format(reward.Gold)} gold / +{reward.Diamonds} diamonds", "CLAIM", GuideAction.Claim);
+                return;
+            }
+            if (_stage.Recovery.IsActive)
+            {
+                bool improved = _stage.Recovery.HasImproved(_stats);
+                bool attack = _stage.Recovery.reason == "timeout";
+                Show(improved ? "READY TO TRY AGAIN" : attack ? "TIME UP · PREPARE YOUR ATTACK" : "DEFEAT · BUILD YOUR DEFENSE",
+                    improved ? "Your build is stronger. Resume Auto Boss when ready."
+                        : attack ? "Train ATK or enhance your weapon; aim for +10% ATK."
+                        : "Train HP or enhance your armor; aim for +10% HP.",
+                    improved ? "RESUME" : attack ? "TRAIN ATK" : "TRAIN HP", improved ? GuideAction.Resume : GuideAction.Training);
+                return;
+            }
+            if (_stats.ClaimableGoalCount > 0)
+            {
+                Show("EXPEDITION REWARD READY", "Claim goal rewards to fund your next upgrades.", "GOALS", GuideAction.Goals);
+                return;
+            }
+            if (_stage.IsBossReady && !_stage.AutoChallengeBoss)
+            {
+                Show("BOSS READY · FARM MODE", "Challenge once, or resume automatic stage progression.", "CHALLENGE", GuideAction.Challenge);
+                return;
+            }
+            int step = _stats.AdventureClaims;
+            if (AdventurePath.IsValid(step))
+            {
+                var destination = AdventurePath.Destination(step);
+                GuideAction action = destination == AdventureDestination.Training ? GuideAction.Training
+                    : destination == AdventureDestination.Party ? GuideAction.Party : destination == AdventureDestination.Summon ? GuideAction.Summon
+                    : destination == AdventureDestination.Equipment ? GuideAction.Equipment
+                    : destination == AdventureDestination.SkillTraining ? GuideAction.SkillTraining : destination == AdventureDestination.Loadouts ? GuideAction.Loadouts
+                    : !_stage.AutoChallengeBoss ? GuideAction.Resume : GuideAction.None;
+                string label = action == GuideAction.Training ? "TRAINING" : action == GuideAction.Party ? "PARTY"
+                    : action == GuideAction.Summon ? "SUMMON" : action == GuideAction.Equipment ? "EQUIPMENT"
+                    : action == GuideAction.SkillTraining ? "TRAIN SKILLS" : action == GuideAction.Loadouts ? "GEAR SETS"
+                    : action == GuideAction.Resume ? "AUTO BOSS" : "IN PROGRESS";
+                Show($"JOURNEY {step + 1}/{AdventurePath.Count} · {AdventurePath.Title(step)}",
+                    $"{Mathf.Min(AdventurePath.Progress(_stats, step), AdventurePath.Target(step))}/{AdventurePath.Target(step)} · {AdventurePath.Instruction(step)}", label, action);
+                return;
+            }
+            long boundary = ((long)_stage.CurrentStage - 1) / ExpeditionRegions.StagesPerRegion * ExpeditionRegions.StagesPerRegion + 1 + ExpeditionRegions.StagesPerRegion;
+            Show("JOURNEY COMPLETE · KEEP EXPLORING", $"Next region: stage {boundary:N0} · Next bonus gear: boss {BerserkIdle.Equipment.BossMilestoneLoot.NextStage(_stats.HighestClearedStage):N0}.", "TRAINING", GuideAction.Training);
+        }
+
+        private void Show(string title, string description, string label, GuideAction action)
+        {
+            _title.text = title;
+            _description.text = description;
+            _actionLabel.text = label;
+            _currentAction = action;
+            _action.interactable = action != GuideAction.None;
+        }
+
+        private void Act()
+        {
+            // Evaluate again so a boss spawn, death, or last-moment claim cannot use a stale action.
+            var requested = _currentAction;
+            Refresh();
+            var action = _currentAction;
+            if (requested != action) return;
+            if (action == GuideAction.Dodge && _hero != null) _hero.TryDodge();
+            else if (action == GuideAction.SkillTraining || action == GuideAction.Loadouts) AdventureNavigation.Follow(_stats.AdventureClaims);
+            else if (action == GuideAction.ViewLoot && UIManager.Instance != null)
+            {
+                var item = _stats.PendingBossLoot;
+                UIManager.Instance.SwitchTab(NavTab.Inventory);
+                var inventory = FindObjectOfType<InventoryTabUI>();
+                if (inventory != null && item != null)
+                {
+                    inventory.ShowItemDetails(item);
+                    _stats.AcknowledgeBossLoot();
+                    SaveSystem.Instance.SaveGame();
+                }
+            }
+            else if (action == GuideAction.Claim)
+            {
+                if (_stats.TryClaimAdventure()) SaveSystem.Instance.SaveGame();
+            }
+            else if (action == GuideAction.Resume)
+            {
+                _stage.SetAutoChallengeBoss(true);
+                SaveSystem.Instance.SaveGame();
+            }
+            else if (action == GuideAction.Challenge) _stage.TryChallengeBoss();
+            else if (action == GuideAction.AutoSkills && SkillManager.Instance != null)
+            {
+                SkillManager.Instance.SetAutoCast(true);
+                SaveSystem.Instance.SaveGame();
+            }
+            else if (UIManager.Instance != null && action != GuideAction.None)
+                UIManager.Instance.SwitchTab(action == GuideAction.Equipment ? NavTab.Inventory : action == GuideAction.Summon
+                    ? NavTab.Gacha : action == GuideAction.Party ? NavTab.Party : action == GuideAction.Goals ? NavTab.Goals : NavTab.Training);
+            Refresh();
+        }
+
+        private RectTransform Area(string name, float minX, float minY, float maxX, float maxY)
+        {
+            var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
+            rect.gameObject.layer = gameObject.layer;
+            rect.SetParent(transform, false);
+            rect.anchorMin = new Vector2(minX, minY);
+            rect.anchorMax = new Vector2(maxX, maxY);
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            return rect;
+        }
+
+        private TextMeshProUGUI Label(string name, TMP_FontAsset font, float minX, float minY, float maxX, float maxY, float size)
+        {
+            var text = Area(name, minX, minY, maxX, maxY).gameObject.AddComponent<TextMeshProUGUI>();
+            text.font = font;
+            text.fontSize = size;
+            text.fontSizeMin = 16;
+            text.fontSizeMax = size;
+            text.enableAutoSizing = true;
+            text.enableWordWrapping = false;
+            text.alignment = TextAlignmentOptions.MidlineLeft;
+            text.color = Color.white;
+            text.raycastTarget = false;
+            return text;
+        }
+    }
+}

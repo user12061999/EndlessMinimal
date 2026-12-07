@@ -65,6 +65,8 @@ namespace BerserkIdle.Combat
         public string LastDefeatReason { get; private set; }
         public BigDouble LastVictoryGold { get; private set; }
         public int LastVictoryDiamonds { get; private set; }
+        public BossRecoveryState Recovery { get; private set; }
+        public BerserkIdle.Equipment.EquipmentDataSO LastVictoryLoot { get; private set; }
 
         public event Action<int, int> OnMobKillProgress;            // currentKills, targetKills
         public event Action<int, EnemyController> OnBossSpawned;     // stage, boss
@@ -108,7 +110,7 @@ namespace BerserkIdle.Combat
             if (enemy.IsElite) OnEliteSpawned?.Invoke(enemy);
         }
 
-        public void LoadProgress(int stage, int kills, bool autoChallengeBoss = true)
+        public void LoadProgress(int stage, int kills, bool autoChallengeBoss = true, BossRecoveryState recovery = default)
         {
             _currentStage = Mathf.Max(1, stage);
             _mobSpawnCount = 0;
@@ -118,7 +120,9 @@ namespace BerserkIdle.Combat
             _state = StageState.FarmingMobs;
             _autoChallengeBoss = autoChallengeBoss;
             _bossTimer = 0f;
-            LastDefeatReason = null;
+            Recovery = autoChallengeBoss ? default : BossRecoveryState.Create(recovery.reason, recovery.attack, recovery.health);
+            LastVictoryLoot = null;
+            LastDefeatReason = Recovery.IsActive ? Recovery.reason : null;
             _farmElapsed = _bossElapsed = 0f;
             EnemyManager.Instance.ClearEnemies();
             UpdateStageHUD();
@@ -131,6 +135,7 @@ namespace BerserkIdle.Combat
         {
             if (_autoChallengeBoss == enabled) return;
             _autoChallengeBoss = enabled;
+            if (enabled) Recovery = default;
             OnAutoChallengeChanged?.Invoke(enabled);
         }
 
@@ -139,6 +144,13 @@ namespace BerserkIdle.Combat
             if (!IsBossReady || (EnemyManager.Instance.Hero != null && EnemyManager.Instance.Hero.IsDead)) return false;
             StartBossFight();
             return _state == StageState.BossFight;
+        }
+
+        public bool TryRetreatFromBoss()
+        {
+            if (_state != StageState.BossFight) return false;
+            EndDefeat("retreat");
+            return true;
         }
 
         public void EnsureSubscribed()
@@ -218,6 +230,8 @@ namespace BerserkIdle.Combat
             _bossElapsed = 0f;
             _encounterStage = _currentStage;
             LastDefeatReason = null;
+            Recovery = default;
+            LastVictoryLoot = null;
             _state = StageState.BossFight;
             _bossTimer = _bossTimeLimit;
             EnemyManager.Instance.ClearEnemies();
@@ -268,7 +282,7 @@ namespace BerserkIdle.Combat
 
             // Grant Stage Victory Rewards
             BigDouble rewardGold = 100 * BigDouble.Pow(1.4, _encounterStage - 1);
-            int rewardDiamonds = 20 + _encounterStage * 5;
+            int rewardDiamonds = (int)Math.Min(int.MaxValue, 20L + (long)_encounterStage * 5);
             LastVictoryGold = rewardGold;
             LastVictoryDiamonds = rewardDiamonds;
             _bossTimer = 0f;
@@ -277,12 +291,13 @@ namespace BerserkIdle.Combat
             {
                 StatManager.Instance.AddGold(rewardGold);
                 StatManager.Instance.AddDiamonds(rewardDiamonds);
+                LastVictoryLoot = StatManager.Instance.AwardBossMilestoneLoot(_encounterStage);
             }
 
             OnBossFightEnded?.Invoke(_encounterStage, true);
 
             // Advance Stage
-            _currentStage++;
+            if (_currentStage < int.MaxValue) _currentStage++;
             _mobSpawnCount = 0;
             _killsInCurrentWave = 0;
             _state = StageState.FarmingMobs;
@@ -317,6 +332,8 @@ namespace BerserkIdle.Combat
         {
             if (_state != StageState.BossFight) return;
             LastDefeatReason = reason;
+            var stats = StatManager.Instance;
+            Recovery = BossRecoveryState.Create(reason, stats.TotalAtk, stats.TotalHp);
             _bossTimer = 0f;
             // A failed encounter returns to farming until the player chooses to retry.
             SetAutoChallengeBoss(false);
@@ -333,6 +350,7 @@ namespace BerserkIdle.Combat
             _state = StageState.FarmingMobs;
 
             OnMobKillProgress?.Invoke(_killsInCurrentWave, _killsRequiredForBoss);
+            BerserkIdle.Save.SaveSystem.Instance.SaveGame();
         }
 
         private void UpdateStageHUD()

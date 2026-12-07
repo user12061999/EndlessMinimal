@@ -21,6 +21,9 @@ namespace BerserkIdle.UI
         private Sprite _buttonSprite;
         private StatManager _stats;
         private float _feedbackTimer;
+        private Button _journalButton;
+        private AdventureJournalUI _journal;
+        public Button JournalButton => _journalButton;
 
         public Button ClaimButton(ExpeditionGoal goal) => ExpeditionGoals.IsValid(goal) ? _claim[(int)goal] : null;
 
@@ -29,12 +32,15 @@ namespace BerserkIdle.UI
             if (_header != null) return;
             _font = font;
             _buttonSprite = buttonSprite;
-            _header = Label("GoalsHeader", transform, 0, 0, 1, 40, 29);
+            _header = Label("GoalsHeader", transform, 0, 0, 0.72f, 40, 29);
             _header.text = "EXPEDITION GOALS";
             _header.alignment = TextAlignmentOptions.Center;
-            var hint = Label("GoalsHint", transform, 0, 42, 1, 28, 20);
+            var hint = Label("GoalsHint", transform, 0, 50, 1, 24, 20);
             hint.text = "Earn gold and diamonds by reaching milestones.";
             hint.alignment = TextAlignmentOptions.Center;
+            _journalButton = CreateButton("OpenJourney", transform, 0.74f, 0, 0.25f, 48);
+            _journalButton.GetComponentInChildren<TextMeshProUGUI>().text = "JOURNEY";
+            _journalButton.onClick.AddListener(ShowJournal);
             for (int i = 0; i < ExpeditionGoals.Count; i++)
             {
                 var goal = (ExpeditionGoal)i;
@@ -80,7 +86,32 @@ namespace BerserkIdle.UI
         private void OnDisable()
         {
             if (_stats != null) _stats.OnGoalsChanged -= Refresh;
+            if (_journal != null) _journal.Close();
             _feedbackTimer = 0;
+        }
+
+        private void OnDestroy()
+        {
+            if (_journal != null) Destroy(_journal.gameObject);
+        }
+
+        public void ShowJournal()
+        {
+            if (!isActiveAndEnabled) return;
+            if (_journal == null)
+            {
+                var popup = new GameObject("AdventureJournalPopup", typeof(RectTransform));
+                popup.layer = gameObject.layer;
+                popup.SetActive(false);
+                popup.transform.SetParent(GetComponentInParent<Canvas>().rootCanvas.transform, false);
+                var rect = (RectTransform)popup.transform;
+                rect.anchorMin = Vector2.zero;
+                rect.anchorMax = Vector2.one;
+                rect.offsetMin = rect.offsetMax = Vector2.zero;
+                _journal = popup.AddComponent<AdventureJournalUI>();
+                _journal.Build(_font, _buttonSprite);
+            }
+            _journal.Show();
         }
 
         private void Update()

@@ -41,6 +41,16 @@ namespace BerserkIdle.Save
         public int deployedCompanions;
         public int[] goalProgress;
         public int[] claimedGoalTiers;
+        public int adventureClaims;
+        public BerserkIdle.Combat.BossRecoveryState bossRecovery;
+        // 0 is a legacy save with no preference, 1 is manual, 2 is automatic.
+        public int skillAutoCastMode;
+        public int trainingAutomationMode;
+        public int highestClearedStage;
+        public string pendingBossLootId;
+        public int pendingBossLootStage;
+        public BerserkIdle.Equipment.EquipmentLoadout[] equipmentLoadouts;
+        public int[] skillLevels;
         public List<string> equippedItemIds = new List<string>();
         public List<OwnedItemSaveEntry> ownedItems = new List<OwnedItemSaveEntry>();
         public List<EquipmentEnhancementSaveEntry> itemEnhancements = new List<EquipmentEnhancementSaveEntry>();
@@ -147,6 +157,16 @@ namespace BerserkIdle.Save
                 deployedCompanions = statMgr.DeployedCompanionMask,
                 goalProgress = statMgr.CopyGoalProgress(),
                 claimedGoalTiers = statMgr.CopyClaimedGoalTiers(),
+                adventureClaims = statMgr.AdventureClaims,
+                trainingAutomationMode = (int)statMgr.AutomationMode,
+                highestClearedStage = statMgr.HighestClearedStage,
+                pendingBossLootId = statMgr.PendingBossLoot != null ? statMgr.PendingBossLoot.itemId : null,
+                pendingBossLootStage = statMgr.PendingBossLootStage,
+                equipmentLoadouts = statMgr.CopyEquipmentLoadouts(),
+                skillLevels = statMgr.CopySkillLevels(),
+                bossRecovery = BerserkIdle.Combat.StageManager.Instance != null ? BerserkIdle.Combat.StageManager.Instance.Recovery : default,
+                skillAutoCastMode = BerserkIdle.Skills.SkillManager.Instance != null
+                    ? (BerserkIdle.Skills.SkillManager.Instance.AutoCast ? 2 : 1) : 0,
                 currentStage = BerserkIdle.Combat.StageManager.Instance != null ? BerserkIdle.Combat.StageManager.Instance.CurrentStage : 1,
                 waveKills = BerserkIdle.Combat.StageManager.Instance != null ? BerserkIdle.Combat.StageManager.Instance.KillsInCurrentWave : 0,
                 farmMode = BerserkIdle.Combat.StageManager.Instance != null && !BerserkIdle.Combat.StageManager.Instance.AutoChallengeBoss
@@ -222,8 +242,12 @@ namespace BerserkIdle.Save
                         }
                 statMgr.LoadFromSave(savedGold, data.diamonds, data.atkLevel, data.hpLevel, data.critRateLevel, ownedDict, data.equippedItemIds,
                     data.critDmgLevel, (CombatStance)data.combatStance, data.companionLevels, data.deployedCompanions,
-                    data.goalProgress, data.claimedGoalTiers, data.currentStage, enhancements);
-                BerserkIdle.Combat.StageManager.Instance?.LoadProgress(data.currentStage, data.waveKills, !data.farmMode);
+                    data.goalProgress, data.claimedGoalTiers, data.currentStage, enhancements, data.adventureClaims,
+                    (TrainingAutomationMode)data.trainingAutomationMode, data.highestClearedStage,
+                    data.pendingBossLootId, data.pendingBossLootStage, data.equipmentLoadouts, data.skillLevels);
+                BerserkIdle.Combat.StageManager.Instance?.LoadProgress(data.currentStage, data.waveKills, !data.farmMode, data.bossRecovery);
+                if (BerserkIdle.Skills.SkillManager.Instance != null)
+                    BerserkIdle.Skills.SkillManager.Instance.SetAutoCast(data.skillAutoCastMode != 1);
 
                 // Calculate Offline / AFK Reward
                 CalculateOfflineReward(data.lastSaveTimeUtc, statMgr);

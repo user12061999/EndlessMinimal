@@ -271,7 +271,7 @@ namespace BerserkIdle.UI
         {
             var stats = StatManager.Instance;
             if (stats == null) return;
-            stats.GrantEquipmentCollection();
+            if (stats.GrantEquipmentCollection() > 0) BerserkIdle.Save.SaveSystem.Instance.SaveGame();
             RefreshButtons();
             if (UIManager.Instance != null) UIManager.Instance.SwitchTab(NavTab.Inventory);
         }
@@ -290,6 +290,7 @@ namespace BerserkIdle.UI
             var pulled = sm.PullGacha(count, cost / count);
             if (pulled != null && pulled.Count > 0)
             {
+                BerserkIdle.Save.SaveSystem.Instance.SaveGame();
                 ShowResults(pulled);
             }
         }

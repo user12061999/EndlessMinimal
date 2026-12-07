@@ -61,6 +61,8 @@ public static class CombatCaptureValidation
             }
             if (_phase == 1)
             {
+                CheckAdventureLayout();
+                Capture("combat-journey-first-step.png");
                 CheckStanceLayout();
                 Capture("combat-training.png");
                 Capture("combat-side-scroll.png");
@@ -444,10 +446,429 @@ public static class CombatCaptureValidation
                 _waitFrame = Time.frameCount + 4;
                 return;
             }
-            Capture("combat-inventory-quality-filter.png");
+            if (_phase == 30)
+            {
+                Capture("combat-inventory-quality-filter.png");
+                UnityEngine.Object.FindObjectOfType<UIManager>().SwitchTab(NavTab.Training);
+                var stats = BerserkIdle.Stats.StatManager.Instance;
+                stats.PurchaseUpgrades(BerserkIdle.Stats.TrainingStat.Attack, 4);
+                UnityEngine.Object.FindObjectOfType<AdventureGuideUI>().Refresh();
+                _phase = 31;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 31)
+            {
+                CheckAdventureLayout();
+                Capture("combat-journey-reward.png");
+                var stats = BerserkIdle.Stats.StatManager.Instance;
+                if (!stats.TryClaimAdventure()) throw new Exception("The training journey should be claimable for capture.");
+                StageManager.Instance.LoadProgress(2, 15, true);
+                StageManager.Instance.TryChallengeBoss();
+                StageManager.Instance.Tick(31);
+                UnityEngine.Object.FindObjectOfType<AdventureGuideUI>().Refresh();
+                _phase = 32;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 32)
+            {
+                CheckAdventureLayout();
+                Capture("combat-boss-recovery.png");
+                BerserkIdle.Stats.StatManager.Instance.PurchaseUpgrades(BerserkIdle.Stats.TrainingStat.Attack, 5);
+                UnityEngine.Object.FindObjectOfType<AdventureGuideUI>().Refresh();
+                _phase = 33;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 33)
+            {
+                CheckAdventureLayout();
+                Capture("combat-boss-recovery-ready.png");
+                StageManager.Instance.LoadProgress(2, 15, true);
+                StageManager.Instance.TryChallengeBoss();
+                UnityEngine.Object.FindObjectOfType<AdventureGuideUI>().Refresh();
+                _phase = 34;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 34)
+            {
+                CheckAdventureLayout();
+                Capture("combat-boss-retreat-control.png");
+                var bossUI = UnityEngine.Object.FindObjectOfType<BossHealthBarUI>();
+                ((Button)typeof(BossHealthBarUI).GetField("_challengeBossBtn", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(bossUI)).onClick.Invoke();
+                UnityEngine.Object.FindObjectOfType<AdventureGuideUI>().Refresh();
+                _phase = 35;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 35)
+            {
+                CheckAdventureLayout();
+                Capture("combat-boss-retreated.png");
+                StageManager.Instance.LoadProgress(5, 0, false);
+                var training = UnityEngine.Object.FindObjectOfType<TrainingTabUI>();
+                training.RefreshUI();
+                training.transform.Find("AutoTraining").GetComponent<Button>().onClick.Invoke();
+                _phase = 36;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 36)
+            {
+                CheckStanceLayout();
+                Capture("combat-auto-training.png");
+                StageManager.Instance.LoadProgress(5, 15, false);
+                StageManager.Instance.TryChallengeBoss();
+                var boss = StageManager.Instance.CurrentBoss;
+                boss.TakeDamage(boss.MaxHp * 2, false, Vector2.right);
+                UnityEngine.Object.FindObjectOfType<AdventureGuideUI>().Refresh();
+                _phase = 37;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 37)
+            {
+                CheckAdventureLayout();
+                Capture("combat-boss-milestone-loot.png");
+                UnityEngine.Object.FindObjectOfType<AdventureGuideUI>().ActionButton.onClick.Invoke();
+                _phase = 38;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 38)
+            {
+                CheckItemDetailsLayout();
+                Capture("combat-boss-milestone-details.png");
+                UnityEngine.Object.FindObjectOfType<EquipmentDetailsUI>().Close();
+                StageManager.Instance.LoadProgress(2, 15, false);
+                StageManager.Instance.TryChallengeBoss();
+                var hero = UnityEngine.Object.FindObjectOfType<HeroController>();
+                var boss = StageManager.Instance.CurrentBoss;
+                boss.transform.position = hero.transform.position + Vector3.right;
+                typeof(EnemyController).GetField("_heavyAttackCooldown", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(boss, 0f);
+                boss.CentralizedUpdate(0.01f, hero.transform.position);
+                UnityEngine.Object.FindObjectOfType<AdventureGuideUI>().Refresh();
+                _phase = 39;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 39)
+            {
+                CheckAdventureLayout();
+                Capture("combat-dodge-warning.png");
+                UnityEngine.Object.FindObjectOfType<AdventureGuideUI>().ActionButton.onClick.Invoke();
+                var hero = UnityEngine.Object.FindObjectOfType<HeroController>();
+                for (int i = 0; i < 4; i++)
+                {
+                    hero.Tick(HeroController.DodgeDuration / 4);
+                    hero.GetComponent<GhostTrail>().Tick(HeroController.DodgeDuration / 4);
+                }
+                hero.Tick(0.001f);
+                var camera = UnityEngine.Object.FindObjectOfType<CameraFollow2D>().transform;
+                camera.position = new Vector3(hero.transform.position.x + BattleLane.CameraSize * (9f / 16f) * 0.42f,
+                    camera.position.y, camera.position.z);
+                UnityEngine.Object.FindObjectOfType<AdventureGuideUI>().Refresh();
+                _phase = 40;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 40)
+            {
+                CheckAdventureLayout();
+                Capture("combat-dodge-safe-position.png");
+                var hero = UnityEngine.Object.FindObjectOfType<HeroController>();
+                var health = hero.CurrentHp;
+                var boss = StageManager.Instance.CurrentBoss;
+                boss.CentralizedUpdate(2, hero.transform.position);
+                if (hero.CurrentHp != health || boss.HeavyAttacksExecuted != 1) throw new Exception("The captured dodge must avoid a real boss impact.");
+                UnityEngine.Object.FindObjectOfType<AdventureGuideUI>().Refresh();
+                _phase = 41;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 41)
+            {
+                Capture("combat-dodge-impact-missed.png");
+                StageManager.Instance.LoadProgress(5, 0, false);
+                UnityEngine.Object.FindObjectOfType<UIManager>().SwitchTab(NavTab.Inventory);
+                UnityEngine.Object.FindObjectOfType<InventoryTabUI>().ShowLoadouts();
+                _phase = 42;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 42)
+            {
+                CheckLoadoutLayout();
+                Capture("combat-equipment-sets-empty.png");
+                var stats = BerserkIdle.Stats.StatManager.Instance;
+                var popup = UnityEngine.Object.FindObjectOfType<EquipmentLoadoutsUI>();
+                popup.SaveButton(0).onClick.Invoke();
+                var axe = stats.Database.items.Find(item => item.slot == BerserkIdle.Equipment.EquipmentSlot.Weapon
+                    && item.rarity == BerserkIdle.Equipment.Rarity.Epic && item.VisualRootPath.Contains("Axe"));
+                if (axe == null) throw new Exception("Equipment-set capture needs an Epic axe.");
+                stats.AddOwnedItem(axe.itemId);
+                stats.EquipItem(axe);
+                popup.SaveButton(1).onClick.Invoke();
+                popup.ApplyButton(0).onClick.Invoke();
+                _phase = 43;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 43)
+            {
+                CheckLoadoutLayout();
+                Capture("combat-equipment-sets-preview.png");
+                UnityEngine.Object.FindObjectOfType<EquipmentLoadoutsUI>().ApplyButton(1).onClick.Invoke();
+                _phase = 44;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 44)
+            {
+                CheckLoadoutLayout();
+                Capture("combat-equipment-sets-applied.png");
+                UnityEngine.Object.FindObjectOfType<EquipmentLoadoutsUI>().Close();
+                StageManager.Instance.LoadProgress(1, 0, false);
+                UnityEngine.Object.FindObjectOfType<UIManager>().SwitchTab(NavTab.Training);
+                UnityEngine.Object.FindObjectOfType<TrainingTabUI>().ShowSkillTraining();
+                _phase = 45;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 45)
+            {
+                CheckSkillTrainingLayout();
+                Capture("combat-skill-training-locked.png");
+                StageManager.Instance.LoadProgress(5, 0, false);
+                var popup = UnityEngine.Object.FindObjectOfType<SkillTrainingUI>();
+                popup.UpgradeButton(0).onClick.Invoke();
+                popup.UpgradeButton(3).onClick.Invoke();
+                _phase = 46;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 46)
+            {
+                CheckSkillTrainingLayout();
+                Capture("combat-skill-training-upgraded.png");
+                var stats = BerserkIdle.Stats.StatManager.Instance;
+                var popup = UnityEngine.Object.FindObjectOfType<SkillTrainingUI>();
+                for (int i = 2; i < SkillTraining.MaxLevel; i++) popup.UpgradeButton(0).onClick.Invoke();
+                typeof(BerserkIdle.Stats.StatManager).GetField("_gold", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .SetValue(stats, BerserkIdle.Core.BigDouble.Zero);
+                popup.Refresh();
+                _phase = 47;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 47)
+            {
+                CheckSkillTrainingLayout();
+                Capture("combat-skill-training-max-and-gold.png");
+                UnityEngine.Object.FindObjectOfType<SkillTrainingUI>().Close();
+                BerserkIdle.Stats.StatManager.Instance.AddGold(1000000, false);
+                UnityEngine.Object.FindObjectOfType<UIManager>().SwitchTab(NavTab.Goals);
+                UnityEngine.Object.FindObjectOfType<GoalsTabUI>().ShowJournal();
+                _phase = 48;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 48)
+            {
+                CheckJournalLayout();
+                Capture("combat-journey-journal-current.png");
+                UnityEngine.Object.FindObjectOfType<AdventureJournalUI>().Scroll.verticalNormalizedPosition = 0;
+                _phase = 49;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 49)
+            {
+                CheckJournalLayout();
+                Capture("combat-journey-journal-road-ahead.png");
+                typeof(BerserkIdle.Stats.StatManager).GetField("_adventureClaims", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .SetValue(BerserkIdle.Stats.StatManager.Instance, BerserkIdle.Stats.AdventurePath.FoundationCount);
+                UnityEngine.Object.FindObjectOfType<AdventureJournalUI>().Refresh();
+                _phase = 50;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 50)
+            {
+                CheckJournalLayout();
+                Capture("combat-journey-journal-mastery-ready.png");
+                UnityEngine.Object.FindObjectOfType<AdventureJournalUI>().ClaimButton.onClick.Invoke();
+                _phase = 51;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 51)
+            {
+                CheckJournalLayout();
+                Capture("combat-journey-journal-claimed.png");
+                typeof(BerserkIdle.Stats.StatManager).GetField("_adventureClaims", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .SetValue(BerserkIdle.Stats.StatManager.Instance, BerserkIdle.Stats.AdventurePath.Count);
+                UnityEngine.Object.FindObjectOfType<AdventureJournalUI>().Refresh();
+                _phase = 52;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 52)
+            {
+                CheckJournalLayout();
+                Capture("combat-journey-journal-complete.png");
+                UnityEngine.Object.FindObjectOfType<AdventureJournalUI>().Close();
+                BerserkIdle.Stats.StatManager.Instance.GrantEquipmentCollection();
+                UnityEngine.Object.FindObjectOfType<UIManager>().SwitchTab(NavTab.Inventory);
+                UnityEngine.Object.FindObjectOfType<InventoryTabUI>().ResetFilters();
+                _phase = 53;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 53)
+            {
+                CheckSearchLayout();
+                Capture("combat-equipment-search-all.png");
+                UnityEngine.Object.FindObjectOfType<InventoryTabUI>().SearchInput.text = "epic sword";
+                _phase = 54;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 54)
+            {
+                var inventory = UnityEngine.Object.FindObjectOfType<InventoryTabUI>();
+                if (inventory.VisibleItemCount == 0) throw new Exception("Search capture needs matching Epic swords.");
+                CheckSearchLayout();
+                Capture("combat-equipment-search-results.png");
+                inventory.SearchInput.text = "no matching equipment";
+                _phase = 55;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 55)
+            {
+                var inventory = UnityEngine.Object.FindObjectOfType<InventoryTabUI>();
+                if (inventory.VisibleItemCount != 0) throw new Exception("The empty search capture must hide every equipment card.");
+                CheckSearchLayout();
+                Capture("combat-equipment-search-empty.png");
+                inventory.ResetButton.onClick.Invoke();
+                _phase = 56;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 56)
+            {
+                CheckSearchLayout();
+                Capture("combat-equipment-search-reset.png");
+                StageManager.Instance.LoadProgress(5, 0, false);
+                BerserkIdle.Stats.StatManager.Instance.AddGold(1000000, false);
+                UnityEngine.Object.FindObjectOfType<UIManager>().SwitchTab(NavTab.Party);
+                _phase = 57;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 57)
+            {
+                CheckPartyLayout();
+                Capture("combat-party-training-x1.png");
+                UnityEngine.Object.FindObjectOfType<PartyTabUI>().PurchaseModeButton.onClick.Invoke();
+                _phase = 58;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 58)
+            {
+                CheckPartyLayout();
+                Capture("combat-party-training-x10-preview.png");
+                UnityEngine.Object.FindObjectOfType<PartyTabUI>().TrainingButton(CompanionRole.Ranger).onClick.Invoke();
+                _phase = 59;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 59)
+            {
+                CheckPartyLayout();
+                if (BerserkIdle.Stats.StatManager.Instance.GetCompanionLevel(CompanionRole.Ranger) != 11)
+                    throw new Exception("The Party capture must show a real ten-level Ranger purchase.");
+                Capture("combat-party-training-purchased.png");
+                UnityEngine.Object.FindObjectOfType<PartyTabUI>().PurchaseModeButton.onClick.Invoke();
+                _phase = 60;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 60)
+            {
+                CheckPartyLayout();
+                Capture("combat-party-training-max-preview.png");
+                typeof(BerserkIdle.Stats.StatManager).GetField("_gold", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .SetValue(BerserkIdle.Stats.StatManager.Instance, BerserkIdle.Core.BigDouble.Zero);
+                UnityEngine.Object.FindObjectOfType<PartyTabUI>().Refresh();
+                _phase = 61;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 61)
+            {
+                CheckPartyLayout();
+                Capture("combat-party-training-need-gold.png");
+                BerserkIdle.Stats.StatManager.Instance.AddGold(1e30, false);
+                var party = UnityEngine.Object.FindObjectOfType<PartyTabUI>();
+                party.TrainingButton(CompanionRole.Ranger).onClick.Invoke();
+                party.TrainingButton(CompanionRole.Priest).onClick.Invoke();
+                _phase = 62;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 62)
+            {
+                CheckPartyLayout();
+                Capture("combat-party-training-max-and-healing-cap.png");
+                StageManager.Instance.LoadProgress(1, 0, false);
+                BerserkIdle.Stats.StatManager.Instance.LoadFromSave(1000, 300, 1, 1, 0, null, null);
+                _phase = 63;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 63)
+            {
+                CheckPartyLayout();
+                Capture("combat-party-training-recruit-and-locked.png");
+                StageManager.Instance.LoadProgress(5, 0, false);
+                BerserkIdle.Stats.StatManager.Instance.LoadFromSave(100000, 300, 10, 10, 0, null, null,
+                    companionLevels: new[] { 11, 11, 11 }, deployedCompanions: 3);
+                _phase = 64;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 64)
+            {
+                CheckPartySynergy(PartySynergy.Crossfire);
+                Capture("combat-party-synergy-crossfire.png");
+                var party = UnityEngine.Object.FindObjectOfType<PartyTabUI>();
+                party.DeploymentButton(CompanionRole.Mage).onClick.Invoke();
+                party.DeploymentButton(CompanionRole.Priest).onClick.Invoke();
+                _phase = 65;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 65)
+            {
+                CheckPartySynergy(PartySynergy.Trailguard);
+                Capture("combat-party-synergy-trailguard.png");
+                var party = UnityEngine.Object.FindObjectOfType<PartyTabUI>();
+                party.DeploymentButton(CompanionRole.Ranger).onClick.Invoke();
+                party.DeploymentButton(CompanionRole.Mage).onClick.Invoke();
+                _phase = 66;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            CheckPartySynergy(PartySynergy.Spellward);
+            Capture("combat-party-synergy-spellward.png");
             SaveSystem.Instance.DeleteSave();
             SessionState.SetBool(RunningKey, false);
-            Debug.Log("CAPTURE VALIDATION PASSED: portrait combat, stances, inventory, Gacha, party, regions, goals, enhancement, shared weapon qualities, locked previews and quality filtering rendered.");
+            Debug.Log("CAPTURE VALIDATION PASSED: portrait combat, stances, inventory, Gacha, party, regions, goals, enhancement, weapon qualities, Journey, training automation, milestone loot, dodging, equipment sets, skill training, equipment search, companion batch training and all three formation synergies rendered.");
             EditorApplication.Exit(0);
         }
         catch (Exception ex)
@@ -480,6 +901,27 @@ public static class CombatCaptureValidation
             throw new Exception("Captured afterimages must render behind the live character.");
     }
 
+    private static void CheckPartyLayout()
+    {
+        Canvas.ForceUpdateCanvases();
+        var party = UnityEngine.Object.FindObjectOfType<PartyTabUI>();
+        if (party == null || party.PurchaseModeButton == null) throw new Exception("Party training must be visible for capture.");
+        foreach (var text in party.GetComponentsInChildren<TextMeshProUGUI>())
+        {
+            text.ForceMeshUpdate();
+            if (text.isTextOverflowing) throw new Exception("Party training text overflows: " + text.name + " / " + text.text);
+        }
+    }
+
+    private static void CheckPartySynergy(PartySynergy expected)
+    {
+        CheckPartyLayout();
+        var party = UnityEngine.Object.FindObjectOfType<PartyTabUI>();
+        if (BerserkIdle.Stats.StatManager.Instance.ActivePartySynergy != expected
+            || !party.transform.Find("PartySynergy").GetComponent<TextMeshProUGUI>().text.Contains(PartySynergies.Get(expected).Name))
+            throw new Exception("The captured formation must match the active combat synergy: " + expected);
+    }
+
     private static void CheckGoalsLayout()
     {
         Canvas.ForceUpdateCanvases();
@@ -496,6 +938,69 @@ public static class CombatCaptureValidation
             var label = button.GetComponentInChildren<TextMeshProUGUI>();
             label.ForceMeshUpdate();
             if (label.isTextOverflowing) throw new Exception("Navigation text overflows: " + label.text);
+        }
+    }
+
+    private static void CheckAdventureLayout()
+    {
+        Canvas.ForceUpdateCanvases();
+        var guide = UnityEngine.Object.FindObjectOfType<AdventureGuideUI>();
+        if (guide == null) throw new Exception("The adventure guide is missing.");
+        foreach (var label in guide.GetComponentsInChildren<TextMeshProUGUI>())
+        {
+            label.ForceMeshUpdate();
+            if (label.isTextOverflowing) throw new Exception("Adventure guide text overflows: " + label.text);
+        }
+    }
+
+    private static void CheckLoadoutLayout()
+    {
+        Canvas.ForceUpdateCanvases();
+        var popup = UnityEngine.Object.FindObjectOfType<EquipmentLoadoutsUI>();
+        if (popup == null || !popup.IsOpen) throw new Exception("The equipment-sets modal must be visible for capture.");
+        foreach (var label in popup.GetComponentsInChildren<TextMeshProUGUI>())
+        {
+            label.ForceMeshUpdate();
+            if (label.isTextOverflowing) throw new Exception("Equipment-set text overflows: " + label.name + " / " + label.text);
+        }
+    }
+
+    private static void CheckSkillTrainingLayout()
+    {
+        Canvas.ForceUpdateCanvases();
+        var popup = UnityEngine.Object.FindObjectOfType<SkillTrainingUI>();
+        if (popup == null || !popup.IsOpen) throw new Exception("The skill-training modal must be visible for capture.");
+        foreach (var label in popup.GetComponentsInChildren<TextMeshProUGUI>())
+        {
+            label.ForceMeshUpdate();
+            if (label.isTextOverflowing) throw new Exception("Skill training text overflows: " + label.name + " / " + label.text);
+        }
+    }
+
+    private static void CheckSearchLayout()
+    {
+        Canvas.ForceUpdateCanvases();
+        var inventory = UnityEngine.Object.FindObjectOfType<InventoryTabUI>();
+        if (inventory == null || inventory.SearchInput == null || inventory.ResetButton == null)
+            throw new Exception("Equipment search controls must be visible for capture.");
+        foreach (var child in inventory.GetComponentsInChildren<TextMeshProUGUI>())
+        {
+            if (child.GetComponentInParent<ItemCardUI>() != null || child == inventory.SearchInput.textComponent) continue;
+            child.ForceMeshUpdate();
+            if (child.isTextOverflowing) throw new Exception("Equipment search text overflows: " + child.name + " / " + child.text);
+        }
+    }
+
+    private static void CheckJournalLayout()
+    {
+        Canvas.ForceUpdateCanvases();
+        var journal = UnityEngine.Object.FindObjectOfType<AdventureJournalUI>();
+        if (journal == null || !journal.IsOpen || journal.Scroll.content.childCount != BerserkIdle.Stats.AdventurePath.Count)
+            throw new Exception("The Journey journal must display the complete objective list.");
+        foreach (var text in journal.GetComponentsInChildren<TextMeshProUGUI>())
+        {
+            text.ForceMeshUpdate();
+            if (text.isTextOverflowing) throw new Exception("Journal text overflows: " + text.name + " / " + text.text);
         }
     }
 

@@ -40,12 +40,20 @@ namespace BerserkIdle.UI
         private readonly TextMeshProUGUI[] _stanceLabels = new TextMeshProUGUI[4];
         private TextMeshProUGUI _stanceDescription;
         private float _stanceRefreshTimer;
+        private Button _automationButton;
+        private TextMeshProUGUI _automationLabel;
+        private TextMeshProUGUI _automationHint;
+        private Button _skillTrainingButton;
+        private SkillTrainingUI _skillTrainingPopup;
+        public Button SkillTrainingButton => _skillTrainingButton;
 
         public int RequestedCount => _requestedCount;
 
         private void Start()
         {
             EnsureCombatStanceControls();
+            EnsureAutomationControls();
+            EnsureSkillTrainingControl();
             if (_atkUpgradeBtn != null) _atkUpgradeBtn.onClick.AddListener(OnAtkUpgradeClicked);
             if (_hpUpgradeBtn != null) _hpUpgradeBtn.onClick.AddListener(OnHpUpgradeClicked);
             if (_critUpgradeBtn != null) _critUpgradeBtn.onClick.AddListener(OnCritUpgradeClicked);
@@ -66,6 +74,72 @@ namespace BerserkIdle.UI
             if (_stanceRefreshTimer > 0f) return;
             _stanceRefreshTimer = 0.1f;
             RefreshStance();
+            RefreshAutomation();
+        }
+
+        private void EnsureAutomationControls()
+        {
+            if (_automationButton != null || _purchaseModeBtn == null || _atkCostText == null) return;
+            var control = new GameObject("AutoTraining", typeof(RectTransform), typeof(Image), typeof(Button));
+            control.layer = gameObject.layer;
+            control.transform.SetParent(transform, false);
+            var rect = control.GetComponent<RectTransform>();
+            rect.anchorMin = rect.anchorMax = Vector2.zero;
+            rect.pivot = Vector2.zero;
+            rect.anchoredPosition = new Vector2(12, 8);
+            rect.sizeDelta = new Vector2(380, 62);
+            var image = control.GetComponent<Image>();
+            var template = _purchaseModeBtn.GetComponent<Image>();
+            image.sprite = template.sprite;
+            image.type = template.type;
+            image.color = new Color(0.25f, 0.4f, 0.5f);
+            _automationButton = control.GetComponent<Button>();
+            _automationButton.targetGraphic = image;
+            _automationButton.navigation = new Navigation { mode = Navigation.Mode.None };
+            _automationButton.onClick.AddListener(CycleTrainingAutomation);
+            _automationLabel = CreateStanceLabel("Label", rect, Vector2.zero, Vector2.one);
+            _automationLabel.alignment = TextAlignmentOptions.Center;
+            _automationLabel.fontSizeMin = 16;
+            _automationLabel.fontSizeMax = 23;
+            var hint = transform.Find("PurchaseHint");
+            if (hint != null)
+            {
+                _automationHint = hint.GetComponent<TextMeshProUGUI>();
+                if (_automationHint != null)
+                {
+                    _automationHint.rectTransform.anchoredPosition = new Vector2(410, 6);
+                    _automationHint.rectTransform.sizeDelta = new Vector2(290, 66);
+                    _automationHint.fontSizeMin = 14;
+                    _automationHint.fontSizeMax = 20;
+                }
+            }
+        }
+
+        private void CycleTrainingAutomation()
+        {
+            var stats = StatManager.Instance;
+            if (stats == null) return;
+            var stage = BerserkIdle.Combat.StageManager.Instance;
+            var next = stage != null && stage.CurrentStage >= TrainingAutomation.UnlockStage
+                ? (TrainingAutomationMode)(((int)stats.AutomationMode + 1) % 4) : TrainingAutomationMode.Off;
+            if (stats.SetTrainingAutomation(next)) SaveSystem.Instance.SaveGame();
+            RefreshAutomation();
+        }
+
+        private void RefreshAutomation()
+        {
+            if (_automationButton == null || _subscribedStats == null) return;
+            var stage = BerserkIdle.Combat.StageManager.Instance;
+            bool unlocked = stage != null && stage.CurrentStage >= TrainingAutomation.UnlockStage;
+            var mode = _subscribedStats.AutomationMode;
+            _automationButton.interactable = unlocked || mode != TrainingAutomationMode.Off;
+            _automationLabel.text = !unlocked ? $"AUTO TRAINING\nUNLOCKS AT STAGE {TrainingAutomation.UnlockStage}"
+                : "AUTO TRAINING: " + TrainingAutomation.Name(mode);
+            _automationButton.GetComponent<Image>().color = mode == TrainingAutomationMode.Off
+                ? new Color(0.25f, 0.4f, 0.5f) : new Color(0.18f, 0.58f, 0.37f);
+            if (_automationHint != null) _automationHint.text = !unlocked ? "Manual training:\nx1 / x10 / Max"
+                : mode == TrainingAutomationMode.Off ? "Tap Auto to cycle modes.\nManual: x1 / x10 / Max"
+                : "1 level / 2s while farming\nKeeps 100 gold in reserve";
         }
 
         private void EnsureCombatStanceControls()
@@ -93,8 +167,8 @@ namespace BerserkIdle.UI
                 var rect = buttonObject.GetComponent<RectTransform>();
                 rect.anchorMin = new Vector2(i / 4f, 1f);
                 rect.anchorMax = new Vector2((i + 1) / 4f, 1f);
-                rect.offsetMin = new Vector2(6f, -460f);
-                rect.offsetMax = new Vector2(-6f, -408f);
+                rect.offsetMin = new Vector2(6f, -450f);
+                rect.offsetMax = new Vector2(-6f, -398f);
                 Image image = buttonObject.GetComponent<Image>();
                 Image template = _atkUpgradeBtn.GetComponent<Image>();
                 image.sprite = template != null ? template.sprite : null;
@@ -115,9 +189,56 @@ namespace BerserkIdle.UI
             _stanceDescription = CreateStanceLabel("CombatStanceDescription", transform, new Vector2(0f, 1f), new Vector2(1f, 1f));
             RectTransform descriptionRect = _stanceDescription.rectTransform;
             descriptionRect.pivot = new Vector2(0f, 1f);
-            descriptionRect.offsetMin = new Vector2(8f, -516f);
-            descriptionRect.offsetMax = new Vector2(-8f, -464f);
+            descriptionRect.offsetMin = new Vector2(8f, -506f);
+            descriptionRect.offsetMax = new Vector2(-8f, -454f);
             _stanceDescription.fontSizeMax = 23f;
+        }
+
+        private void EnsureSkillTrainingControl()
+        {
+            if (_skillTrainingButton != null || _purchaseModeBtn == null || _stanceDescription == null) return;
+            _stanceDescription.rectTransform.anchorMax = Vector2.one;
+            _stanceDescription.rectTransform.offsetMax = new Vector2(-248, -454);
+            var control = new GameObject("SkillTraining", typeof(RectTransform), typeof(Image), typeof(Button));
+            control.layer = gameObject.layer;
+            control.transform.SetParent(transform, false);
+            var rect = (RectTransform)control.transform;
+            rect.anchorMin = rect.anchorMax = Vector2.one;
+            rect.pivot = Vector2.one;
+            rect.anchoredPosition = new Vector2(-6, -454);
+            rect.sizeDelta = new Vector2(230, 52);
+            var image = control.GetComponent<Image>();
+            var template = _purchaseModeBtn.GetComponent<Image>();
+            image.sprite = template.sprite;
+            image.type = template.type;
+            image.color = new Color(0.35f, 0.30f, 0.55f);
+            _skillTrainingButton = control.GetComponent<Button>();
+            _skillTrainingButton.targetGraphic = image;
+            _skillTrainingButton.navigation = new Navigation { mode = Navigation.Mode.None };
+            _skillTrainingButton.onClick.AddListener(ShowSkillTraining);
+            var label = CreateStanceLabel("Label", rect, Vector2.zero, Vector2.one);
+            label.fontSizeMax = 23;
+            label.alignment = TextAlignmentOptions.Center;
+            label.text = "SKILL TRAINING";
+        }
+
+        public void ShowSkillTraining()
+        {
+            if (!isActiveAndEnabled) return;
+            if (_skillTrainingPopup == null)
+            {
+                var popup = new GameObject("SkillTrainingPopup", typeof(RectTransform));
+                popup.layer = gameObject.layer;
+                popup.SetActive(false);
+                popup.transform.SetParent(GetComponentInParent<Canvas>().rootCanvas.transform, false);
+                var rect = (RectTransform)popup.transform;
+                rect.anchorMin = Vector2.zero;
+                rect.anchorMax = Vector2.one;
+                rect.offsetMin = rect.offsetMax = Vector2.zero;
+                _skillTrainingPopup = popup.AddComponent<SkillTrainingUI>();
+                _skillTrainingPopup.Build(_atkCostText.font, _purchaseModeBtn.GetComponent<Image>().sprite);
+            }
+            _skillTrainingPopup.Show();
         }
 
         private TextMeshProUGUI CreateStanceLabel(string labelName, Transform parent, Vector2 min, Vector2 max)
@@ -176,6 +297,7 @@ namespace BerserkIdle.UI
 
         private void OnDestroy()
         {
+            if (_skillTrainingPopup != null) Destroy(_skillTrainingPopup.gameObject);
             if (_subscribedStats != null)
             {
                 _subscribedStats.OnStatsRecalculated -= RefreshUI;
@@ -186,6 +308,11 @@ namespace BerserkIdle.UI
         private void OnEnable()
         {
             RefreshUI();
+        }
+
+        private void OnDisable()
+        {
+            if (_skillTrainingPopup != null) _skillTrainingPopup.Close();
         }
 
         public void RefreshUI()
@@ -210,6 +337,7 @@ namespace BerserkIdle.UI
             if (_purchaseModeText != null)
                 _purchaseModeText.text = _requestedCount == int.MaxValue ? "BUY: MAX" : $"BUY: x{_requestedCount}";
             RefreshStance();
+            RefreshAutomation();
         }
 
         private void RefreshPurchase(StatManager sm, TrainingStat stat, TextMeshProUGUI text, Button button)
@@ -238,7 +366,8 @@ namespace BerserkIdle.UI
         {
             if (StatManager.Instance != null)
             {
-                StatManager.Instance.PurchaseUpgrades(TrainingStat.Attack, _requestedCount);
+                if (StatManager.Instance.PurchaseUpgrades(TrainingStat.Attack, _requestedCount) > 0)
+                    SaveSystem.Instance.SaveGame();
             }
         }
 
@@ -246,7 +375,8 @@ namespace BerserkIdle.UI
         {
             if (StatManager.Instance != null)
             {
-                StatManager.Instance.PurchaseUpgrades(TrainingStat.Health, _requestedCount);
+                if (StatManager.Instance.PurchaseUpgrades(TrainingStat.Health, _requestedCount) > 0)
+                    SaveSystem.Instance.SaveGame();
             }
         }
 
@@ -254,7 +384,8 @@ namespace BerserkIdle.UI
         {
             if (StatManager.Instance != null)
             {
-                StatManager.Instance.PurchaseUpgrades(TrainingStat.CritRate, _requestedCount);
+                if (StatManager.Instance.PurchaseUpgrades(TrainingStat.CritRate, _requestedCount) > 0)
+                    SaveSystem.Instance.SaveGame();
             }
         }
     }

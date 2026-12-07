@@ -10,11 +10,12 @@ namespace BerserkIdle.Combat
         Seek,
         Dash,
         CleaveAttack,
-        Dead
+        Dead,
+        Dodge
     }
 
     /// <summary>
-    /// Core hero controller driving the 100% automated combat loop:
+    /// Core hero controller driving automatic combat with an optional manual boss dodge:
     /// Scan & Seek -> Auto-Dash (Afterimage) -> Cleave AoE -> Berserk Mode (1.3x scale, 2x AtkSpd).
     /// </summary>
     [RequireComponent(typeof(HeroCombat))]
@@ -62,6 +63,52 @@ namespace BerserkIdle.Combat
         private float _rushSpeed = 1f;
         private bool _vitalsInitialized;
         private EnemyManager _subscribedEnemies;
+        public const float DodgeCooldown = 6f;
+        public const float DodgeDuration = 0.18f;
+        private float _dodgeCooldown;
+        private float _dodgeMoveTimer;
+        private float _dodgeTargetX;
+        private EnemyController _dodgedBoss;
+        private uint _dodgedBossVersion;
+        public float DodgeRemaining => Mathf.Max(0f, _dodgeCooldown);
+        public bool IsDodging => _dodgeMoveTimer > 0f || (_dodgedBoss != null && _dodgedBoss.SpawnVersion == _dodgedBossVersion
+            && !_dodgedBoss.IsDead && _dodgedBoss.gameObject.activeInHierarchy && _dodgedBoss.IsWindingUp);
+        public bool CanDodge
+        {
+            get
+            {
+                var stage = StageManager.Instance;
+                var boss = stage != null ? stage.CurrentBoss : null;
+                return !IsDead && !IsDodging && _dodgeCooldown <= 0f && boss != null && boss.IsWindingUp
+                    && Mathf.Abs(transform.position.x - boss.HeavyAttackCenter.x) <= EnemyController.HeavyAttackRadius;
+            }
+        }
+
+        public bool TryDodge()
+        {
+            if (!CanDodge) return false;
+            EnsureInitialized();
+            _dodgedBoss = StageManager.Instance.CurrentBoss;
+            _dodgedBossVersion = _dodgedBoss.SpawnVersion;
+            _dodgeTargetX = Mathf.Min(transform.position.x - 3.4f,
+                _dodgedBoss.HeavyAttackCenter.x - EnemyController.HeavyAttackRadius - 0.55f);
+            _dodgeCooldown = DodgeCooldown;
+            _dodgeMoveTimer = DodgeDuration;
+            _attackTimer = 0f;
+            _hasDealtDamageThisAttack = true;
+            _targetEnemy = null;
+            _combat.ResetCombo();
+            _currentState = HeroState.Dodge;
+            if (_ghostTrail != null) _ghostTrail.IsEmitting = true;
+            return true;
+        }
+
+        private void CancelDodge()
+        {
+            _dodgeMoveTimer = 0f;
+            _dodgedBoss = null;
+            if (_ghostTrail != null) _ghostTrail.IsEmitting = false;
+        }
 
         public bool IsDead => _currentState == HeroState.Dead;
         public BigDouble CurrentHp => _currentHp;
@@ -104,6 +151,7 @@ namespace BerserkIdle.Combat
             OnHealthChanged?.Invoke();
             if (_currentHp > 0) return;
             _currentState = HeroState.Dead;
+            CancelDodge();
             _respawnTimer = _respawnDelay;
             _attackTimer = 0f;
             _targetEnemy = null;
@@ -188,6 +236,7 @@ namespace BerserkIdle.Combat
         public void Tick(float dt)
         {
             dt = Mathf.Max(0f, dt);
+            _dodgeCooldown = Mathf.Max(0f, _dodgeCooldown - dt);
             transform.position = BattleLane.Position(transform.position.x, transform.position.z);
             if (IsDead)
             {
@@ -201,6 +250,28 @@ namespace BerserkIdle.Combat
             _combat.TickCooldown(dt);
 
             UpdateBerserk(dt);
+            if (_dodgedBoss != null)
+            {
+                if (_dodgedBoss.IsDead || !_dodgedBoss.gameObject.activeInHierarchy || _dodgedBoss.SpawnVersion != _dodgedBossVersion)
+                    CancelDodge();
+                else if (_dodgeMoveTimer > 0f)
+                {
+                    float step = Mathf.Min(dt, _dodgeMoveTimer);
+                    transform.position = BattleLane.Position(Mathf.Lerp(transform.position.x, _dodgeTargetX, step / _dodgeMoveTimer), transform.position.z);
+                    _dodgeMoveTimer = Mathf.Max(0f, _dodgeMoveTimer - step);
+                    _currentState = HeroState.Dodge;
+                    UpdateAnimator();
+                    return;
+                }
+                else if (_dodgedBoss.IsWindingUp)
+                {
+                    _currentState = HeroState.Idle;
+                    if (_ghostTrail != null) _ghostTrail.IsEmitting = false;
+                    UpdateAnimator();
+                    return;
+                }
+                else CancelDodge();
+            }
             UpdateCombatLoop(dt);
             UpdateAnimator();
         }
@@ -416,7 +487,7 @@ namespace BerserkIdle.Combat
                 return;
             }
 
-            if (_currentState == HeroState.Dash)
+            if (_currentState == HeroState.Dash || _currentState == HeroState.Dodge)
             {
                 _animator.speed = _isBerserk ? 1.5f : 1.25f;
                 PlayHeroAnim("Run");

@@ -34,7 +34,7 @@ namespace BerserkIdle.Combat
                 $"BALANCE (F1)\n" +
                 $"Farm 15 mobs: {ProgressionMetrics.LastFarmSeconds:F1}s\n" +
                 $"Boss fight: {ProgressionMetrics.LastBossSeconds:F1}s (stage {ProgressionMetrics.LastBossStage}, {ProgressionMetrics.LastBossEndReason})\n" +
-                $"Failures: {ProgressionMetrics.BossFailures} | Deaths: {ProgressionMetrics.DeathsThisRun}\n" +
+                $"Failures: {ProgressionMetrics.BossFailures} | Retreats: {ProgressionMetrics.BossRetreats} | Deaths: {ProgressionMetrics.DeathsThisRun}\n" +
                 $"Gold/s: {BigNumberFormatter.Format(ProgressionMetrics.GoldPerSecond)}\n" +
                 $"Wait for +10% ATK: {(upgradeWait < 0 ? "-" : BigNumberFormatter.Format(upgradeWait) + "s")}";
 

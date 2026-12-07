@@ -127,6 +127,7 @@ namespace BerserkIdle.UI
             if (_skills != null)
             {
                 _skills.ToggleAutoCast();
+                BerserkIdle.Save.SaveSystem.Instance.SaveGame();
             }
         }
 

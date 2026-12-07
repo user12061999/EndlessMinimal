@@ -55,6 +55,7 @@ namespace BerserkIdle.UI
                     if (_isGachaResult && StatManager.Instance != null)
                     {
                         StatManager.Instance.EquipItem(_data);
+                        BerserkIdle.Save.SaveSystem.Instance.SaveGame();
                         if (_btnText != null) _btnText.text = "EQUIPPED";
                         _equipBtn.interactable = false;
                     }

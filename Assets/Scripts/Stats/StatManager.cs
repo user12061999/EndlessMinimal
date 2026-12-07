@@ -4,6 +4,7 @@ using UnityEngine;
 using BerserkIdle.Core;
 using BerserkIdle.Equipment;
 using BerserkIdle.Combat;
+using BerserkIdle.Skills;
 
 namespace BerserkIdle.Stats
 {
@@ -89,6 +90,14 @@ namespace BerserkIdle.Stats
         private int _deployedCompanions;
         private readonly int[] _goalProgress = new int[ExpeditionGoals.Count];
         private readonly int[] _claimedGoalTiers = new int[ExpeditionGoals.Count];
+        private int _adventureClaims;
+        private TrainingAutomationMode _automationMode;
+        private float _automationTimer;
+        private int _highestClearedStage;
+        private string _pendingBossLootId;
+        private int _pendingBossLootStage;
+        private readonly EquipmentLoadout[] _equipmentLoadouts = new EquipmentLoadout[EquipmentLoadouts.Count];
+        private readonly int[] _skillLevels = { 1, 1, 1, 1, 1, 1 };
 
         public BigDouble Gold => _gold;
         public int Diamonds => _diamonds;
@@ -119,6 +128,49 @@ namespace BerserkIdle.Stats
         public event Action OnCurrenciesChanged;
         public event Action OnPartyChanged;
         public event Action OnGoalsChanged;
+        public event Action OnAdventureChanged;
+        public event Action OnLoadoutsChanged;
+        public event Action OnSkillTrainingChanged;
+        public int AdventureClaims => _adventureClaims;
+        public TrainingAutomationMode AutomationMode => _automationMode;
+        public int HighestClearedStage => _highestClearedStage;
+        public EquipmentDataSO PendingBossLoot => GetOwnedEquipment(_pendingBossLootId);
+        public int PendingBossLootStage => _pendingBossLootStage;
+
+        public EquipmentDataSO AwardBossMilestoneLoot(int stage)
+        {
+            if (stage <= _highestClearedStage) return null;
+            _highestClearedStage = stage;
+            if (!BossMilestoneLoot.IsMilestone(stage) || _database == null) return null;
+            var candidates = _database.GetItemsByRarity(BossMilestoneLoot.Quality(stage));
+            if (candidates.Count == 0) return null;
+            var item = candidates[UnityEngine.Random.Range(0, candidates.Count)];
+            _pendingBossLootId = item.itemId;
+            _pendingBossLootStage = stage;
+            AddOwnedItem(item.itemId);
+            return item;
+        }
+
+        public void AcknowledgeBossLoot()
+        {
+            _pendingBossLootId = null;
+            _pendingBossLootStage = 0;
+        }
+        public bool CanClaimAdventure => AdventurePath.IsValid(_adventureClaims)
+            && AdventurePath.Progress(this, _adventureClaims) >= AdventurePath.Target(_adventureClaims);
+
+        public bool TryClaimAdventure()
+        {
+            if (!CanClaimAdventure) return false;
+            GoalReward reward = AdventurePath.Reward(_adventureClaims);
+            // Consume the step before events so repeated or reentrant clicks cannot pay twice.
+            _adventureClaims++;
+            _gold += reward.Gold;
+            _diamonds = (int)Math.Min(int.MaxValue, (long)_diamonds + reward.Diamonds);
+            OnCurrenciesChanged?.Invoke();
+            OnAdventureChanged?.Invoke();
+            return true;
+        }
 
         public int GetGoalProgress(ExpeditionGoal goal) => ExpeditionGoals.IsValid(goal) ? _goalProgress[(int)goal] : 0;
         public int GetClaimedGoalTiers(ExpeditionGoal goal) => ExpeditionGoals.IsValid(goal) ? _claimedGoalTiers[(int)goal] : 0;
@@ -169,6 +221,7 @@ namespace BerserkIdle.Stats
         public int GetCompanionLevel(CompanionRole role) => Companions.IsValid(role) ? _companionLevels[(int)role] : 0;
         public bool IsCompanionDeployed(CompanionRole role) => Companions.IsValid(role) && (_deployedCompanions & (1 << (int)role)) != 0;
         public int DeployedCompanionMask => _deployedCompanions;
+        public PartySynergy ActivePartySynergy => PartySynergies.ForFormation(_deployedCompanions);
         public int DeployedCompanionCount
         {
             get
@@ -179,32 +232,56 @@ namespace BerserkIdle.Stats
             }
         }
 
-        public bool CanTrainCompanion(CompanionRole role)
+        public UpgradeQuote GetCompanionTrainingQuote(CompanionRole role, int requestedCount = 1)
         {
-            if (!Companions.IsValid(role) || GetCompanionLevel(role) >= Companions.MaxLevel) return false;
+            if (!Companions.IsValid(role) || requestedCount <= 0) return default;
+            int level = GetCompanionLevel(role);
+            if (level >= Companions.MaxLevel) return default;
             int stage = StageManager.Instance != null ? StageManager.Instance.CurrentStage : 1;
-            return (GetCompanionLevel(role) > 0 || stage >= Companions.UnlockStage(role))
-                && Gold >= Companions.Cost(role, GetCompanionLevel(role));
+            if (level == 0 && stage < Companions.UnlockStage(role)) return default;
+
+            // Recruitment is a single purchase; batches apply to companions already in the roster.
+            int limit = level == 0 ? 1 : Math.Min(requestedCount, Companions.MaxLevel - level);
+            int count = 0;
+            BigDouble total = BigDouble.Zero;
+            while (count < limit)
+            {
+                BigDouble next = total + Companions.Cost(role, level + count);
+                if (next > _gold) break;
+                total = next;
+                count++;
+            }
+            return new UpgradeQuote(count, total);
         }
 
-        public bool TryTrainCompanion(CompanionRole role)
+        public bool CanTrainCompanion(CompanionRole role) => GetCompanionTrainingQuote(role).Count > 0;
+
+        public int PurchaseCompanionTraining(CompanionRole role, int requestedCount = 1)
         {
-            if (!CanTrainCompanion(role)) return false;
-            _gold -= Companions.Cost(role, GetCompanionLevel(role));
-            _companionLevels[(int)role]++;
-            if (GetCompanionLevel(role) == 1 && DeployedCompanionCount < Companions.Capacity)
+            UpgradeQuote quote = GetCompanionTrainingQuote(role, requestedCount);
+            if (quote.Count == 0) return 0;
+            PartySynergy previousSynergy = ActivePartySynergy;
+            bool recruited = GetCompanionLevel(role) == 0;
+            _gold = BigDouble.Max(0, _gold - quote.Cost);
+            _companionLevels[(int)role] += quote.Count;
+            if (recruited && DeployedCompanionCount < Companions.Capacity)
                 _deployedCompanions |= 1 << (int)role;
+            if (ActivePartySynergy != previousSynergy) RecalculateStats();
             OnCurrenciesChanged?.Invoke();
             OnPartyChanged?.Invoke();
-            return true;
+            return quote.Count;
         }
+
+        public bool TryTrainCompanion(CompanionRole role) => PurchaseCompanionTraining(role) > 0;
 
         public bool SetCompanionDeployed(CompanionRole role, bool deployed)
         {
             if (!Companions.IsValid(role) || GetCompanionLevel(role) == 0 || IsCompanionDeployed(role) == deployed
                 || (deployed && DeployedCompanionCount >= Companions.Capacity)) return false;
+            PartySynergy previousSynergy = ActivePartySynergy;
             if (deployed) _deployedCompanions |= 1 << (int)role;
             else _deployedCompanions &= ~(1 << (int)role);
+            if (ActivePartySynergy != previousSynergy) RecalculateStats();
             OnPartyChanged?.Invoke();
             return true;
         }
@@ -237,7 +314,49 @@ namespace BerserkIdle.Stats
             RecalculateStats();
         }
 
-        private void Update() => TickStanceCooldown(Time.deltaTime);
+        private void Update()
+        {
+            TickStanceCooldown(Time.deltaTime);
+            TickTrainingAutomation(Time.deltaTime);
+        }
+
+        public bool SetTrainingAutomation(TrainingAutomationMode mode)
+        {
+            if (!TrainingAutomation.IsValid(mode) || mode == _automationMode) return false;
+            var stage = StageManager.Instance;
+            if (mode != TrainingAutomationMode.Off && (stage == null || stage.CurrentStage < TrainingAutomation.UnlockStage)) return false;
+            _automationMode = mode;
+            _automationTimer = 0f;
+            return true;
+        }
+
+        public bool TickTrainingAutomation(float deltaTime)
+        {
+            if (_automationMode == TrainingAutomationMode.Off)
+            {
+                _automationTimer = 0f;
+                return false;
+            }
+            var stage = StageManager.Instance;
+            var hero = _heroCombat != null ? _heroCombat.GetComponent<HeroController>() : null;
+            if (stage == null || stage.CurrentStage < TrainingAutomation.UnlockStage
+                || stage.State != StageState.FarmingMobs || hero == null || hero.IsDead)
+            {
+                _automationTimer = 0f;
+                return false;
+            }
+            _automationTimer += Mathf.Max(0f, deltaTime);
+            if (_automationTimer < TrainingAutomation.Interval) return false;
+            // One purchase at most per tick: paused time and long frames never create a spending burst.
+            _automationTimer = 0f;
+            TrainingStat stat = _automationMode == TrainingAutomationMode.Health ? TrainingStat.Health
+                : _automationMode == TrainingAutomationMode.Attack || _atkLevel <= _hpLevel ? TrainingStat.Attack : TrainingStat.Health;
+            BigDouble cost = GetUpgradeCost(stat);
+            // Compare the remainder: adding 100 to a huge idle-game price can round the reserve away.
+            if (_gold - cost < TrainingAutomation.GoldReserve || PurchaseUpgrades(stat, 1) == 0) return false;
+            BerserkIdle.Save.SaveSystem.Instance.SaveGame();
+            return true;
+        }
 
         public void TickStanceCooldown(float deltaTime)
         {
@@ -266,7 +385,7 @@ namespace BerserkIdle.Stats
 
         public void AddDiamonds(int amount)
         {
-            _diamonds += amount;
+            _diamonds = (int)Math.Max(0L, Math.Min(int.MaxValue, (long)_diamonds + amount));
             OnCurrenciesChanged?.Invoke();
         }
 
@@ -354,9 +473,127 @@ namespace BerserkIdle.Stats
         public bool TryUpgradeHp() => PurchaseUpgrades(TrainingStat.Health) > 0;
         public bool TryUpgradeCritRate() => PurchaseUpgrades(TrainingStat.CritRate) > 0;
 
+        public int GetSkillLevel(SkillType type) => SkillTraining.IsValid(type) ? _skillLevels[(int)type] : 0;
+        public int[] CopySkillLevels() => (int[])_skillLevels.Clone();
+        public BigDouble GetSkillUpgradeCost(SkillType type) => SkillTraining.Cost(type, GetSkillLevel(type));
+
+        public bool CanUpgradeSkill(SkillDataSO skill)
+        {
+            if (skill == null || !SkillTraining.IsValid(skill.skillType)) return false;
+            int stage = StageManager.Instance != null ? StageManager.Instance.CurrentStage : 1;
+            BigDouble cost = GetSkillUpgradeCost(skill.skillType);
+            return stage >= Mathf.Max(1, skill.unlockStage) && cost > 0 && _gold >= cost;
+        }
+
+        public bool TryUpgradeSkill(SkillDataSO skill)
+        {
+            if (!CanUpgradeSkill(skill)) return false;
+            _gold = BigDouble.Max(0, _gold - GetSkillUpgradeCost(skill.skillType));
+            _skillLevels[(int)skill.skillType]++;
+            OnCurrenciesChanged?.Invoke();
+            OnSkillTrainingChanged?.Invoke();
+            return true;
+        }
+
         #endregion
 
         #region Equipment & Gacha
+
+        public bool HasEquipmentLoadout(int index) => EquipmentLoadouts.IsValid(index) && _equipmentLoadouts[index] != null;
+
+        public EquipmentLoadout[] CopyEquipmentLoadouts()
+        {
+            var result = new EquipmentLoadout[EquipmentLoadouts.Count];
+            for (int i = 0; i < result.Length; i++) result[i] = _equipmentLoadouts[i]?.Copy();
+            return result;
+        }
+
+        public bool IsEquipmentLoadoutCurrent(int index)
+        {
+            if (!HasEquipmentLoadout(index)) return false;
+            var ids = _equipmentLoadouts[index].itemIds;
+            for (int slot = 0; slot < EquipmentLoadouts.SlotCount; slot++)
+            {
+                _equippedItems.TryGetValue((EquipmentSlot)slot, out var item);
+                if (!string.Equals(ids[slot] ?? "", item != null ? item.itemId : "", StringComparison.OrdinalIgnoreCase)) return false;
+            }
+            return true;
+        }
+
+        public bool SaveEquipmentLoadout(int index)
+        {
+            if (!EquipmentLoadouts.IsValid(index) || IsEquipmentLoadoutCurrent(index)) return false;
+            var ids = new string[EquipmentLoadouts.SlotCount];
+            for (int slot = 0; slot < ids.Length; slot++)
+            {
+                _equippedItems.TryGetValue((EquipmentSlot)slot, out var item);
+                ids[slot] = item != null ? item.itemId : null;
+            }
+            _equipmentLoadouts[index] = new EquipmentLoadout { itemIds = ids };
+            OnLoadoutsChanged?.Invoke();
+            return true;
+        }
+
+        private bool TryResolveEquipmentLoadout(int index, out EquipmentDataSO[] items)
+        {
+            items = null;
+            if (!HasEquipmentLoadout(index)) return false;
+            var ids = _equipmentLoadouts[index].itemIds;
+            var resolved = new EquipmentDataSO[EquipmentLoadouts.SlotCount];
+            for (int slot = 0; slot < resolved.Length; slot++)
+            {
+                if (string.IsNullOrEmpty(ids[slot])) continue;
+                var item = GetOwnedEquipment(ids[slot]);
+                if (item == null || item.slot != (EquipmentSlot)slot) return false;
+                resolved[slot] = item;
+            }
+            items = resolved;
+            return true;
+        }
+
+        public bool TryPreviewEquipmentLoadout(int index, out EquipmentPreview preview)
+        {
+            preview = new EquipmentPreview(TotalAtk, TotalHp, TotalCritRate);
+            if (!TryResolveEquipmentLoadout(index, out var items)) return false;
+            var stance = CombatStances.Get(_combatStance);
+            var synergy = PartySynergies.Get(ActivePartySynergy);
+            BigDouble equippedAttack = 0, equippedHealth = 0;
+            float crit = _baseCritRate + _critRateLevel * 0.005f;
+            for (int slot = 0; slot < items.Length; slot++)
+            {
+                var item = items[slot];
+                equippedAttack += GetEquippedItemAttack(item);
+                equippedHealth += GetEquippedItemHealth(item);
+                if (item != null) crit += item.equipCritRateBonus;
+            }
+            BigDouble upgradeAttack = _baseAtk * (BigDouble.Pow(1.06, _atkLevel - 1) - 1) + (_atkLevel - 1) * 5;
+            BigDouble upgradeHealth = _baseHp * (BigDouble.Pow(1.06, _hpLevel - 1) - 1) + (_hpLevel - 1) * 30;
+            BigDouble attack = (_baseAtk + upgradeAttack + equippedAttack) * _ownedAtkMultiplier * stance.Attack * synergy.Attack;
+            BigDouble health = (_baseHp + upgradeHealth + equippedHealth) * _ownedHpMultiplier * stance.Health * synergy.Health;
+            preview = new EquipmentPreview(attack, health, Mathf.Clamp(crit, 0, 0.95f));
+            return true;
+        }
+
+        public EquipmentDataSO GetEquipmentLoadoutItem(int index, EquipmentSlot slot) => HasEquipmentLoadout(index)
+            && (int)slot >= 0 && (int)slot < EquipmentLoadouts.SlotCount
+            ? GetOwnedEquipment(_equipmentLoadouts[index].itemIds[(int)slot]) : null;
+
+        public bool TryApplyEquipmentLoadout(int index)
+        {
+            if (!TryResolveEquipmentLoadout(index, out var items) || IsEquipmentLoadoutCurrent(index)) return false;
+            // Validate every slot first, then publish one complete build and preserve HP once.
+            _equippedItems.Clear();
+            for (int slot = 0; slot < items.Length; slot++)
+            {
+                var item = items[slot];
+                if (item != null) _equippedItems[(EquipmentSlot)slot] = item;
+                if (_equipmentView == null) continue;
+                if (item != null) _equipmentView.Equip(item);
+                else _equipmentView.Unequip((EquipmentSlot)slot);
+            }
+            RecalculateStats();
+            return true;
+        }
 
         public int GetItemEnhancementLevel(string itemId) => !string.IsNullOrEmpty(itemId)
             && _itemEnhancements.TryGetValue(itemId, out int level) ? level : 0;
@@ -407,10 +644,11 @@ namespace BerserkIdle.Stats
             int level = enhancementLevel < 0 ? GetItemEnhancementLevel(item.itemId) : enhancementLevel;
             double multiplier = EquipmentEnhancement.StatMultiplier(level);
             CombatStanceProfile stance = CombatStances.Get(_combatStance);
+            var synergy = PartySynergies.Get(ActivePartySynergy);
             BigDouble attack = TotalAtk + (item.equipAtkBonus * multiplier - GetEquippedItemAttack(equipped))
-                * _ownedAtkMultiplier * stance.Attack;
+                * _ownedAtkMultiplier * stance.Attack * synergy.Attack;
             BigDouble health = TotalHp + (item.equipHpBonus * multiplier - GetEquippedItemHealth(equipped))
-                * _ownedHpMultiplier * stance.Health;
+                * _ownedHpMultiplier * stance.Health * synergy.Health;
             float crit = _baseCritRate + _critRateLevel * 0.005f;
             foreach (var current in _equippedItems.Values)
                 if (current != null && current.slot != item.slot) crit += current.equipCritRateBonus;
@@ -560,17 +798,18 @@ namespace BerserkIdle.Stats
                 }
             }
 
-            // 4. Stances multiply the complete build and preserve the hero's health ratio.
+            // 4. Stances and the deployed companion pair affect the complete build.
             CombatStanceProfile stance = CombatStances.Get(_combatStance);
+            var synergy = PartySynergies.Get(ActivePartySynergy);
             RageGainMultiplier *= stance.Rage;
-            DamageReduction += stance.Reduction;
+            DamageReduction += stance.Reduction + synergy.Reduction;
             _ownedAtkMultiplier = 1.0 + (double)ownAtkPercent * 0.01;
             _ownedHpMultiplier = 1.0 + (double)ownHpPercent * 0.01;
             BigDouble flatAtk = _baseAtk + upgradeAtk + equipAtk;
-            TotalAtk = flatAtk * _ownedAtkMultiplier * stance.Attack;
+            TotalAtk = flatAtk * _ownedAtkMultiplier * stance.Attack * synergy.Attack;
 
             BigDouble flatHp = _baseHp + upgradeHp + equipHp;
-            TotalHp = flatHp * _ownedHpMultiplier * stance.Health;
+            TotalHp = flatHp * _ownedHpMultiplier * stance.Health * synergy.Health;
 
             TotalCritRate = Mathf.Clamp((float)(_baseCritRate + upgradeCritRate + equipCritRate), 0f, 0.95f);
             TotalCritMultiplier = _baseCritDmg + (_critDmgLevel * 0.05f);
@@ -600,9 +839,25 @@ namespace BerserkIdle.Stats
 
         public void LoadFromSave(BigDouble gold, int diamonds, int atkLvl, int hpLvl, int critLvl, Dictionary<string, int> owned, List<string> equippedIds, int critDmgLvl = 0, CombatStance stance = CombatStance.Balanced,
             int[] companionLevels = null, int deployedCompanions = 0, int[] goalProgress = null,
-            int[] claimedGoalTiers = null, int savedStage = 1, Dictionary<string, int> itemEnhancements = null)
+            int[] claimedGoalTiers = null, int savedStage = 1, Dictionary<string, int> itemEnhancements = null,
+            int adventureClaims = 0, TrainingAutomationMode automationMode = TrainingAutomationMode.Off,
+            int highestClearedStage = 0, string pendingBossLootId = null, int pendingBossLootStage = 0,
+            EquipmentLoadout[] equipmentLoadouts = null, int[] skillLevels = null)
         {
             _loadedFromSave = true;
+            _adventureClaims = Mathf.Clamp(adventureClaims, 0, AdventurePath.Count);
+            _automationMode = TrainingAutomation.IsValid(automationMode) ? automationMode : TrainingAutomationMode.Off;
+            _automationTimer = 0f;
+            for (int i = 0; i < _skillLevels.Length; i++)
+                _skillLevels[i] = skillLevels != null && i < skillLevels.Length ? Mathf.Clamp(skillLevels[i], 1, SkillTraining.MaxLevel) : 1;
+            for (int i = 0; i < _equipmentLoadouts.Length; i++)
+            {
+                var entry = equipmentLoadouts != null && i < equipmentLoadouts.Length ? equipmentLoadouts[i] : null;
+                _equipmentLoadouts[i] = entry?.itemIds != null && entry.itemIds.Length == EquipmentLoadouts.SlotCount ? entry.Copy() : null;
+            }
+            _highestClearedStage = Math.Max(Math.Max(0, highestClearedStage), (int)Math.Max(0L, (long)savedStage - 1));
+            _pendingBossLootId = null;
+            _pendingBossLootStage = 0;
             _gold = gold;
             _diamonds = diamonds;
             _atkLevel = Mathf.Max(1, atkLvl);
@@ -661,10 +916,19 @@ namespace BerserkIdle.Stats
                 }
             }
 
+            if (BossMilestoneLoot.IsMilestone(pendingBossLootStage) && pendingBossLootStage <= _highestClearedStage
+                && GetOwnedEquipment(pendingBossLootId) != null)
+            {
+                _pendingBossLootId = _database.GetItemById(pendingBossLootId).itemId;
+                _pendingBossLootStage = pendingBossLootStage;
+            }
             RecalculateStats();
             OnCurrenciesChanged?.Invoke();
             OnPartyChanged?.Invoke();
             OnGoalsChanged?.Invoke();
+            OnAdventureChanged?.Invoke();
+            OnLoadoutsChanged?.Invoke();
+            OnSkillTrainingChanged?.Invoke();
         }
 
         #endregion

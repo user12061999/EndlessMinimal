@@ -118,7 +118,7 @@ namespace BerserkIdle.Combat
             if (_role == CompanionRole.Priest)
             {
                 if (_hero.CurrentHp >= _hero.MaxHp) return;
-                _hero.Heal(_hero.MaxHp * Mathf.Min(0.15f, Companions.Power(_role, level)));
+                _hero.Heal(_hero.MaxHp * Companions.HealingFraction(level));
                 _visuals?.PlayBurst(_hero.transform.position, 1f, Companions.Color(_role));
             }
             else

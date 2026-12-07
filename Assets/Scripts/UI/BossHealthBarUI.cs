@@ -110,7 +110,7 @@ namespace BerserkIdle.UI
                 if (_trackedBoss != null && !_trackedBoss.IsDead)
                 {
                     if (_trackedBoss.IsWindingUp && !_windupShown)
-                        ShowMessage("GROUND SLAM! Use Thunder Strike / Berserk Roar to interrupt.", new Color(1f, 0.55f, 0.3f));
+                        ShowMessage("GROUND SLAM! Tap DODGE on Journey or use a stun skill to interrupt.", new Color(1f, 0.55f, 0.3f));
                     _windupShown = _trackedBoss.IsWindingUp;
                     if (_trackedBoss.InterruptCount > _observedInterrupts)
                     {
@@ -143,7 +143,11 @@ namespace BerserkIdle.UI
         {
             if (_waveProgressText != null)
             {
-                _waveProgressText.text = current >= target ? "BOSS READY — YOU CAN KEEP FARMING" : $"MONSTERS: {current} / {target}";
+                var stats = BerserkIdle.Stats.StatManager.Instance;
+                bool milestone = _stage != null && BerserkIdle.Equipment.BossMilestoneLoot.IsMilestone(_stage.CurrentStage)
+                    && _stage.CurrentStage > stats.HighestClearedStage;
+                string loot = milestone ? " · " + BerserkIdle.Equipment.BossMilestoneLoot.Quality(_stage.CurrentStage).ToString().ToUpperInvariant() + " GEAR" : "";
+                _waveProgressText.text = current >= target ? "BOSS READY" + loot + " — YOU CAN KEEP FARMING" : $"MONSTERS: {current} / {target}" + loot;
             }
             RefreshControls();
             if (_waveProgressBar != null && target > 0)
@@ -177,10 +181,12 @@ namespace BerserkIdle.UI
             if (_bossPanel != null) _bossPanel.SetActive(false);
             if (_waveProgressPanel != null) _waveProgressPanel.SetActive(true);
             if (isVictory)
-                ShowMessage($"STAGE {stage} VICTORY! +{BigNumberFormatter.Format(_stage.LastVictoryGold)} GOLD  +{_stage.LastVictoryDiamonds} DIAMONDS", new Color(0.45f, 1f, 0.6f));
+                ShowMessage($"STAGE {stage} VICTORY! +{BigNumberFormatter.Format(_stage.LastVictoryGold)} GOLD  +{_stage.LastVictoryDiamonds} DIAMONDS"
+                    + (_stage.LastVictoryLoot != null ? $"\nBONUS LOOT: {_stage.LastVictoryLoot.DisplayName}" : ""), new Color(0.45f, 1f, 0.6f));
             else
                 ShowMessage(_stage.LastDefeatReason == "timeout" ? "TIME UP! Upgrade ATK and challenge the boss again."
                     : _stage.LastDefeatReason == "hero_death" ? "DEFEAT! Upgrade HP or equipment and try again."
+                    : _stage.LastDefeatReason == "retreat" ? "RETREATED TO FARM · Train or change your party before retrying."
                     : "Boss not ready. Keep farming to prepare.", new Color(1f, 0.55f, 0.4f));
             RefreshControls();
         }
@@ -223,7 +229,9 @@ namespace BerserkIdle.UI
 
         private void ChallengeBoss()
         {
-            if (_stage != null) _stage.TryChallengeBoss();
+            if (_stage == null) return;
+            if (_stage.State == StageState.BossFight) _stage.TryRetreatFromBoss();
+            else _stage.TryChallengeBoss();
         }
 
         private void RefreshControls()
@@ -233,10 +241,10 @@ namespace BerserkIdle.UI
             if (_autoBossText != null)
                 _autoBossText.text = _stage.AutoChallengeBoss ? "AUTO BOSS: ON" : "MODE: FARM";
             if (_challengeBossBtn != null)
-                _challengeBossBtn.interactable = _stage.IsBossReady && !dead;
+                _challengeBossBtn.interactable = (_stage.IsBossReady || _stage.State == StageState.BossFight) && !dead;
             if (_challengeBossText != null)
                 _challengeBossText.text = dead ? $"RESPAWN: {_hero.RespawnRemaining:F1}s"
-                    : _stage.State == StageState.BossFight ? "BOSS FIGHT"
+                    : _stage.State == StageState.BossFight ? "RETREAT TO FARM"
                     : _stage.IsBossReady ? "CHALLENGE BOSS" : $"PREPARING: {_stage.KillsInCurrentWave}/{_stage.KillsRequiredForBoss}";
         }
 

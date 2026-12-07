@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using BerserkIdle.Core;
 using BerserkIdle.Combat;
+using BerserkIdle.Stats;
 
 namespace BerserkIdle.Skills
 {
@@ -38,6 +39,7 @@ namespace BerserkIdle.Skills
         private float _castLock;
         private int _nextAutoSlot;
         private SkillVisuals _visuals;
+        private StatManager _stats;
 
         public bool AutoCast => _autoCast;
         public IReadOnlyList<SkillDataSO> EquippedSkills => _equippedSkills;
@@ -60,6 +62,7 @@ namespace BerserkIdle.Skills
         {
             if (_hero == null) _hero = FindObjectOfType<HeroController>();
             if (_heroCombat == null) _heroCombat = FindObjectOfType<HeroCombat>();
+            if (_stats == null) _stats = FindObjectOfType<StatManager>();
         }
 
         public void SetSkill(int slot, SkillDataSO skill)
@@ -213,7 +216,8 @@ namespace BerserkIdle.Skills
             if (skill.skillType == SkillType.BloodRush)
             {
                 _hero.AddRage(skill.rageInstantGrant);
-                _hero.GrantBloodRush(skill.bloodRushDuration, skill.bloodRushSpeedMultiplier);
+                int level = _stats != null ? _stats.GetSkillLevel(skill.skillType) : 1;
+                _hero.GrantBloodRush(skill.bloodRushDuration + SkillTraining.RushDurationBonus(level), skill.bloodRushSpeedMultiplier);
             }
 
             // Query AoE targets around Hero
@@ -237,7 +241,8 @@ namespace BerserkIdle.Skills
             }
 
             BigDouble baseAtk = _heroCombat != null ? _heroCombat.BaseAtk : 25;
-            BigDouble skillDamage = baseAtk * skill.damageMultiplier;
+            int skillLevel = _stats != null ? _stats.GetSkillLevel(skill.skillType) : 1;
+            BigDouble skillDamage = baseAtk * skill.damageMultiplier * SkillTraining.DamageMultiplier(skillLevel);
 
             // Deliver massive skill damage
             for (int i = 0; i < _skillHitBuffer.Count; i++)

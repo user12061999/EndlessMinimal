@@ -29,13 +29,29 @@ public static class CombatSceneValidation
             var runtimeGoalsTab = UnityEngine.Object.Instantiate(trainingTab, trainingTab.transform.parent);
             runtimeGoalsTab.name = "TabGoals";
             var runtimeItemDetails = new GameObject("EquipmentDetailsPopup", typeof(RectTransform), typeof(EquipmentDetailsUI));
+            var runtimeLoadouts = new GameObject("EquipmentLoadoutsPopup", typeof(RectTransform), typeof(EquipmentLoadoutsUI));
+            var runtimeLoadoutsButton = new GameObject("InventoryLoadouts", typeof(RectTransform));
+            runtimeLoadoutsButton.transform.SetParent(UnityEngine.Object.FindObjectsOfType<InventoryTabUI>(true).First().transform, false);
+            var runtimeSearchControls = new[] { "InventoryToolbar", "InventorySearch", "InventoryResetFilters", "InventorySearchSummary", "InventoryEmptyState" }
+                .Select(name => new GameObject(name, typeof(RectTransform))).ToArray();
+            foreach (var control in runtimeSearchControls)
+                control.transform.SetParent(UnityEngine.Object.FindObjectsOfType<InventoryTabUI>(true).First().transform, false);
+            var runtimeGuide = new GameObject("AdventureGuide", typeof(RectTransform), typeof(AdventureGuideUI));
+            var runtimeJournal = new GameObject("AdventureJournalPopup", typeof(RectTransform), typeof(AdventureJournalUI));
+            var runtimeAuto = new GameObject("AutoTraining", typeof(RectTransform));
+            runtimeAuto.transform.SetParent(UnityEngine.Object.FindObjectOfType<TrainingTabUI>().transform, false);
+            var runtimeSkillTraining = new GameObject("SkillTrainingPopup", typeof(RectTransform), typeof(SkillTrainingUI));
+            var runtimeSkillTrainingButton = new GameObject("SkillTraining", typeof(RectTransform));
+            runtimeSkillTrainingButton.transform.SetParent(UnityEngine.Object.FindObjectOfType<TrainingTabUI>().transform, false);
             var effectOwner = new GameObject("Saved Effects", typeof(SkillVisuals));
             var runtimePulse = new GameObject("Skill Pulse 0", typeof(LineRenderer));
             runtimePulse.transform.SetParent(effectOwner.transform, false);
             var oldGhost = new GameObject("GhostFrame", typeof(SpriteRenderer));
             int removed = CombatDemoSetup.Prepare(scene);
             if (runtimeCompanion != null || runtimePartyPanel != null || runtimePartyTab != null || runtimeGoalsPanel != null
-                || runtimeGoalsTab != null || runtimeItemDetails != null || runtimePulse != null || oldGhost != null || removed < 8)
+                || runtimeGoalsTab != null || runtimeItemDetails != null || runtimeLoadouts != null || runtimeLoadoutsButton != null
+                || runtimeGuide != null || runtimeJournal != null || runtimeAuto != null || runtimeSkillTraining != null || runtimeSkillTrainingButton != null
+                || runtimeSearchControls.Any(control => control != null) || runtimePulse != null || oldGhost != null || removed < 20)
                 throw new Exception("Scene preparation must remove saved runtime companions, formation/goals controls, skill pulses and afterimages.");
             if (effectOwner == null) throw new Exception("Cleaning skill pulses must preserve their owning gameplay object.");
             UnityEngine.Object.DestroyImmediate(effectOwner);
@@ -45,8 +61,8 @@ public static class CombatSceneValidation
             var objects = roots.SelectMany(root => root.GetComponentsInChildren<Transform>(true)).ToArray();
             if (objects.Any(tr => tr.name.EndsWith("(Clone)"))) throw new Exception("Saved gameplay clones remain.");
             if (objects.Any(tr => tr.GetComponent<CompanionController>() != null || tr.GetComponent<PartyTabUI>() != null
-                || tr.GetComponent<GoalsTabUI>() != null || tr.GetComponent<EquipmentDetailsUI>() != null
-                || tr.name == "TabParty" || tr.name == "TabGoals"))
+                || tr.GetComponent<GoalsTabUI>() != null || tr.GetComponent<EquipmentDetailsUI>() != null || tr.GetComponent<EquipmentLoadoutsUI>() != null || tr.GetComponent<AdventureGuideUI>() != null
+                || tr.GetComponent<SkillTrainingUI>() != null || tr.GetComponent<AdventureJournalUI>() != null || tr.name == "TabParty" || tr.name == "TabGoals"))
                 throw new Exception("Runtime formation/goals objects must be recreated once on play, not stored in the scene.");
             foreach (var tr in objects)
                 if (GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(tr.gameObject) > 0)
@@ -70,6 +86,10 @@ public static class CombatSceneValidation
                 throw new Exception("HUD must render through the gameplay camera in the standalone preview.");
             if (canvas.sortingOrder < UIManager.HudSortingOrder)
                 throw new Exception("HUD dialogs must render above world-space health bars and effects.");
+            var scaler = canvas.GetComponent<CanvasScaler>();
+            if (scaler == null || scaler.uiScaleMode != CanvasScaler.ScaleMode.ScaleWithScreenSize
+                || scaler.screenMatchMode != CanvasScaler.ScreenMatchMode.Expand)
+                throw new Exception("The portrait HUD must retain enough logical space for fixed-height controls in short Game views.");
             var cameraFollow = UnityEngine.Object.FindObjectOfType<CameraFollow2D>();
             if (cameraFollow == null || !cameraFollow.GetComponent<Camera>().orthographic
                 || Mathf.Abs(cameraFollow.GetComponent<Camera>().orthographicSize - BattleLane.CameraSize) > 0.01f)
