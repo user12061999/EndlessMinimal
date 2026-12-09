@@ -62,6 +62,7 @@ namespace BerserkIdle.UI
             }
             var footer = Label("PartyFooter", transform, 0, 552, 1, 50, 18);
             footer.text = "Ranger + Mage: ATK +15% · Ranger + Priest: HP +15%\nMage + Priest: Damage reduction +8%";
+            CasualUI.Apply(transform);
         }
 
         private void OnEnable()
@@ -112,7 +113,8 @@ namespace BerserkIdle.UI
                 _deploy[i].interactable = level > 0 && (deployed || _stats.DeployedCompanionCount < Companions.Capacity);
                 _deploy[i].GetComponentInChildren<TextMeshProUGUI>().text = deployed ? "BENCH"
                     : level == 0 ? "NOT OWNED" : _stats.DeployedCompanionCount >= Companions.Capacity ? "PARTY FULL" : "DEPLOY";
-                _deploy[i].GetComponent<Image>().color = deployed ? new Color(0.3f, 0.62f, 0.42f) : new Color(0.3f, 0.4f, 0.55f);
+                CasualUI.SetButtonTone(_deploy[i], !_deploy[i].interactable ? ButtonTone.Disabled
+                    : deployed ? ButtonTone.Success : ButtonTone.Standard);
             }
             _purchaseModeButton.GetComponentInChildren<TextMeshProUGUI>().text = _requestedCount == int.MaxValue ? "BUY: MAX" : $"BUY: x{_requestedCount}";
         }

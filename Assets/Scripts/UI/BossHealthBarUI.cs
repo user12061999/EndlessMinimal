@@ -40,6 +40,8 @@ namespace BerserkIdle.UI
         private bool _enrageShown;
         private bool _windupShown;
         private int _observedInterrupts;
+        private ButtonTone _autoButtonTone = ButtonTone.Disabled;
+        private ButtonTone _challengeButtonTone = ButtonTone.Disabled;
 
         private void Start()
         {
@@ -120,13 +122,17 @@ namespace BerserkIdle.UI
                     if (_trackedBoss.IsEnraged && !_enrageShown)
                     {
                         _enrageShown = true;
-                        if (_bossNameText != null) _bossNameText.text = $"STAGE {sm.CurrentStage} BOSS - ENRAGED!";
                         ShowMessage("BOSS ENRAGED! Attack speed +50% — finish it with skills!", new Color(1f, 0.45f, 0.25f));
                     }
                     if (_bossNameText != null)
+                    {
+                        string identity = $"STAGE {sm.CurrentStage} BOSS · {BossTraits.Name(_trackedBoss.Trait)}";
                         _bossNameText.text = _trackedBoss.IsWindingUp ? $"GROUND SLAM {_trackedBoss.WindupRemaining:F1}s — TARGET LOCKED"
-                            : _trackedBoss.VulnerabilityRemaining > 0f ? $"STAGE {sm.CurrentStage} BOSS — EXPOSED +{_trackedBoss.VulnerabilityBonus:P0}"
-                            : _trackedBoss.IsEnraged ? $"STAGE {sm.CurrentStage} BOSS — ENRAGED!" : $"STAGE {sm.CurrentStage} BOSS — WARLORD";
+                            : _trackedBoss.VulnerabilityRemaining > 0f ? identity + $" · EXPOSED +{_trackedBoss.VulnerabilityBonus:P0}"
+                            : _trackedBoss.SlamHealRemaining > 0f ? identity + " · BLOOD DRAIN"
+                            : _trackedBoss.IsEnraged ? identity + " · ENRAGED!"
+                            : _trackedBoss.IsGuarded ? identity + " · ARMORED" : identity;
+                    }
                     if (_trackedBoss.MaxHp > 0 && _bossHpSlider != null)
                     {
                         _bossHpSlider.value = Mathf.Clamp01((float)(_trackedBoss.CurrentHp / _trackedBoss.MaxHp));
@@ -147,7 +153,9 @@ namespace BerserkIdle.UI
                 bool milestone = _stage != null && BerserkIdle.Equipment.BossMilestoneLoot.IsMilestone(_stage.CurrentStage)
                     && _stage.CurrentStage > stats.HighestClearedStage;
                 string loot = milestone ? " · " + BerserkIdle.Equipment.BossMilestoneLoot.Quality(_stage.CurrentStage).ToString().ToUpperInvariant() + " GEAR" : "";
-                _waveProgressText.text = current >= target ? "BOSS READY" + loot + " — YOU CAN KEEP FARMING" : $"MONSTERS: {current} / {target}" + loot;
+                var trait = _stage != null ? BossTraits.AtStage(_stage.CurrentStage) : BossTrait.None;
+                string preview = trait != BossTrait.None ? " · " + BossTraits.Name(trait) : "";
+                _waveProgressText.text = current >= target ? "BOSS READY" + preview + loot + " — YOU CAN KEEP FARMING" : $"MONSTERS: {current} / {target}" + preview + loot;
             }
             RefreshControls();
             if (_waveProgressBar != null && target > 0)
@@ -168,9 +176,10 @@ namespace BerserkIdle.UI
 
             if (_bossNameText != null)
             {
-                _bossNameText.text = $"STAGE {stage} BOSS - WARLORD";
+                _bossNameText.text = $"STAGE {stage} BOSS · {BossTraits.Name(boss != null ? boss.Trait : BossTrait.None)}";
             }
-            ShowMessage($"STAGE {stage} BOSS APPEARS!", new Color(1f, 0.75f, 0.25f));
+            var trait = boss != null ? boss.Trait : BossTrait.None;
+            ShowMessage($"STAGE {stage} BOSS APPEARS!" + (trait != BossTrait.None ? "\n" + BossTraits.Hint(trait) : ""), new Color(1f, 0.75f, 0.25f));
             RefreshControls();
         }
 
@@ -240,8 +249,20 @@ namespace BerserkIdle.UI
             bool dead = _hero != null && _hero.IsDead;
             if (_autoBossText != null)
                 _autoBossText.text = _stage.AutoChallengeBoss ? "AUTO BOSS: ON" : "MODE: FARM";
+            if (_autoBossBtn != null)
+            {
+                var tone = _stage.AutoChallengeBoss ? ButtonTone.Success : ButtonTone.Standard;
+                if (_autoButtonTone != tone) { CasualUI.SetButtonTone(_autoBossBtn, tone); _autoButtonTone = tone; }
+            }
             if (_challengeBossBtn != null)
                 _challengeBossBtn.interactable = (_stage.IsBossReady || _stage.State == StageState.BossFight) && !dead;
+            if (_challengeBossBtn != null)
+            {
+                var tone = dead ? ButtonTone.Disabled
+                    : _stage.State == StageState.BossFight ? ButtonTone.Danger
+                    : _stage.IsBossReady ? ButtonTone.Primary : ButtonTone.Disabled;
+                if (_challengeButtonTone != tone) { CasualUI.SetButtonTone(_challengeBossBtn, tone); _challengeButtonTone = tone; }
+            }
             if (_challengeBossText != null)
                 _challengeBossText.text = dead ? $"RESPAWN: {_hero.RespawnRemaining:F1}s"
                     : _stage.State == StageState.BossFight ? "RETREAT TO FARM"

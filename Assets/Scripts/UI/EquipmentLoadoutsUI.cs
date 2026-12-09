@@ -37,7 +37,8 @@ namespace BerserkIdle.UI
             closeBackdrop.navigation = new Navigation { mode = Navigation.Mode.None };
             closeBackdrop.onClick.AddListener(Close);
             var panel = Area("Card", transform, 0.055f, 0.15f, 0.945f, 0.85f);
-            panel.gameObject.AddComponent<Image>().color = new Color(0.10f, 0.13f, 0.19f);
+            var panelImage = panel.gameObject.AddComponent<Image>();
+            CasualUI.ModalSurface(panelImage);
             var heading = Label("Heading", panel, 0.04f, 0.93f, 0.74f, 0.99f, 30);
             heading.text = "EQUIPMENT SETS";
             heading.color = new Color(1f, 0.85f, 0.4f);
@@ -60,6 +61,7 @@ namespace BerserkIdle.UI
                 _apply[i].onClick.AddListener(() => Apply(index));
             }
             _hint = Label("Hint", panel, 0.04f, 0.02f, 0.96f, 0.10f, 20);
+            CasualUI.Apply(transform);
         }
 
         public void Show()
@@ -69,6 +71,7 @@ namespace BerserkIdle.UI
             gameObject.SetActive(true);
             _hint.text = "SAVE CURRENT replaces that set. APPLY restores its five equipment slots.\nUses current enhancements; stance and party stay as selected.";
             Refresh();
+            UIPanelMotion.Reveal(gameObject, true);
         }
 
         public void Close() => gameObject.SetActive(false);
@@ -117,6 +120,8 @@ namespace BerserkIdle.UI
                 _save[i].interactable = !current;
                 _save[i].GetComponentInChildren<TextMeshProUGUI>().text = current ? "SAVED" : "SAVE CURRENT";
                 _apply[i].interactable = valid && !current;
+                CasualUI.SetButtonTone(_save[i], current ? ButtonTone.Disabled : ButtonTone.Standard);
+                CasualUI.SetButtonTone(_apply[i], valid && !current ? ButtonTone.Success : ButtonTone.Disabled);
                 _apply[i].GetComponentInChildren<TextMeshProUGUI>().text = !saved ? "NO SAVED SET" : !valid ? "ITEM UNAVAILABLE"
                     : current ? "EQUIPPED" : "APPLY " + EquipmentLoadouts.Name(i);
             }

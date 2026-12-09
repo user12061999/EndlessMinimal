@@ -64,10 +64,18 @@ namespace BerserkIdle.Combat
         private float _windupTimer;
         private Vector2 _heavyAttackCenter;
         private EnemyIntentView _intentView;
+        private float _slamHealTimer;
         public const float HeavyAttackRadius = 2.8f;
         public const float HeavyAttackDamageMultiplier = 2.4f;
         public bool IsBoss { get; private set; }
         public bool IsEnraged { get; private set; }
+        public BossTrait Trait { get; private set; }
+        public bool IsGuarded => IsBoss && Trait == BossTrait.Bulwark && !_isDead
+            && _stunTimer <= 0f && _vulnerabilityTimer <= 0f;
+        public float GuardBreakRemaining => IsBoss && Trait == BossTrait.Bulwark
+            ? Mathf.Max(_stunTimer, _vulnerabilityTimer) : 0f;
+        public float SlamHealRemaining => _slamHealTimer;
+        public int SlamHeals { get; private set; }
         public EliteAffix Affix => _eliteAffix;
         public bool IsElite => !IsBoss && _eliteAffix != EliteAffix.None;
         public bool BossAbilityEnabled => IsBoss && _bossAbilityEnabled;
@@ -77,10 +85,12 @@ namespace BerserkIdle.Combat
         public Vector2 HeavyAttackCenter => _heavyAttackCenter;
         public int InterruptCount { get; private set; }
         public int HeavyAttacksExecuted { get; private set; }
+        public bool LastHeavyAttackHitHero { get; private set; }
         public uint SpawnVersion { get; private set; }
         public float VulnerabilityRemaining => _vulnerabilityTimer;
         public float VulnerabilityBonus => _vulnerabilityTimer > 0f ? _vulnerabilityBonus : 0f;
         public float DamageTakenMultiplier => (IsElite && _eliteAffix == EliteAffix.Armored ? 0.65f : 1f)
+            * (IsGuarded ? BossTraits.GuardDamageMultiplier : 1f)
             * (1f + VulnerabilityBonus);
         public float GoldRewardMultiplier => MobGoldMultiplier * (IsElite ? 4f : 1f);
         public int DiamondReward => IsElite ? 2 : 0;
@@ -94,6 +104,9 @@ namespace BerserkIdle.Combat
         public void SetBoss(bool boss)
         {
             IsBoss = boss;
+            Trait = BossTrait.None;
+            _slamHealTimer = 0f;
+            SlamHeals = 0;
             if (boss) _eliteAffix = EliteAffix.None;
             else _bossAbilityEnabled = false;
             _windupTimer = 0f;
@@ -108,8 +121,9 @@ namespace BerserkIdle.Combat
             if (IsWindingUp)
             {
                 _windupTimer = 0f;
-                _heavyAttackCooldown = IsEnraged ? 5.5f : 7f;
+                _heavyAttackCooldown = HeavyAttackRecovery;
                 InterruptCount++;
+                if (Application.isPlaying) CombatEffects.Emit(BerserkIdle.UI.CombatEffect.Interrupt, Position + Vector2.up * 0.8f);
                 Expose(0.35f, 3f);
                 _animator.Play("Walk", true);
             }
@@ -137,12 +151,24 @@ namespace BerserkIdle.Combat
         public void ConfigureBossAbility(int stage)
         {
             _bossAbilityEnabled = IsBoss && stage >= 2;
-            _heavyAttackCooldown = 4f;
+            Trait = IsBoss ? BossTraits.AtStage(stage) : BossTrait.None;
+            _heavyAttackCooldown = 4f * (Trait == BossTrait.Ravager ? BossTraits.RavagerRecoveryMultiplier : 1f);
+            _attackCooldown = Mathf.Min(_attackCooldown, AttackRecovery);
             _windupTimer = 0f;
+            _slamHealTimer = 0f;
+            SlamHeals = 0;
             _heavyAttackCenter = transform.position;
             InterruptCount = HeavyAttacksExecuted = 0;
+            LastHeavyAttackHitHero = false;
             if (_bossAbilityEnabled) EnsureIntentView();
         }
+
+        private float HeavyAttackRecovery => (IsEnraged ? 5.5f : 7f)
+            * (Trait == BossTrait.Ravager ? BossTraits.RavagerRecoveryMultiplier : 1f);
+
+        private float AttackRecovery => _attackInterval / ((IsEnraged ? 1.5f : 1f)
+            * (Trait == BossTrait.Ravager ? BossTraits.RavagerAttackSpeed : 1f)
+            * (IsElite && _eliteAffix == EliteAffix.Frenzied ? 1.35f : 1f));
 
         private void EnsureIntentView()
         {
@@ -186,8 +212,10 @@ namespace BerserkIdle.Combat
             _moveSpeed = speed;
             _isDead = false;
             IsEnraged = false;
+            _slamHealTimer = 0f;
+            SlamHeals = 0;
             _stunTimer = _vulnerabilityTimer = _vulnerabilityBonus = 0f;
-            _attackCooldown = _attackInterval;
+            _attackCooldown = AttackRecovery;
         }
 
         /// <summary>
@@ -196,6 +224,7 @@ namespace BerserkIdle.Combat
         public void CentralizedUpdate(float deltaTime, Vector2 heroPos)
         {
             deltaTime = Mathf.Max(0f, deltaTime);
+            _slamHealTimer = Mathf.Max(0f, _slamHealTimer - deltaTime);
             if (!_isDead) transform.position = BattleLane.Position(transform.position.x, transform.position.z);
             _vulnerabilityTimer = Mathf.Max(0f, _vulnerabilityTimer - deltaTime);
             if (_intentView != null) _intentView.Refresh(this, heroPos);
@@ -269,8 +298,7 @@ namespace BerserkIdle.Combat
                 _attackCooldown -= deltaTime;
                 if (_attackCooldown <= 0f)
                 {
-                    _attackCooldown = _attackInterval / ((IsEnraged ? 1.5f : 1f)
-                        * (IsElite && _eliteAffix == EliteAffix.Frenzied ? 1.35f : 1f));
+                    _attackCooldown = AttackRecovery;
                     _animator.Play("Attack", true);
                     hero.TakeDamage(_atk);
                 }
@@ -286,12 +314,30 @@ namespace BerserkIdle.Combat
                 if (_windupTimer == 0f)
                 {
                     HeavyAttacksExecuted++;
-                    _heavyAttackCooldown = IsEnraged ? 5.5f : 7f;
-                    _attackCooldown = _attackInterval;
+                    LastHeavyAttackHitHero = false;
+                    _heavyAttackCooldown = HeavyAttackRecovery;
+                    _attackCooldown = AttackRecovery;
                     _animator.Play("Attack", true);
                     PlayHeavyAttackImpact();
                     if (((Vector2)hero.transform.position - _heavyAttackCenter).sqrMagnitude <= HeavyAttackRadius * HeavyAttackRadius)
+                    {
+                        LastHeavyAttackHitHero = true;
+                        BigDouble beforeHit = hero.CurrentHp;
+                        uint version = SpawnVersion;
                         hero.TakeDamage(_atk * HeavyAttackDamageMultiplier);
+                        // Death callbacks may despawn or reuse this boss before TakeDamage returns.
+                        if (Trait == BossTrait.Blooddrinker && !_isDead && !hero.IsDead
+                            && gameObject.activeInHierarchy && SpawnVersion == version && hero.CurrentHp < beforeHit)
+                        {
+                            BigDouble restored = BigDouble.Min(_maxHp, _currentHp + _maxHp * BossTraits.SlamHealFraction);
+                            if (restored > _currentHp)
+                            {
+                                _currentHp = restored;
+                                _slamHealTimer = 1.5f;
+                                SlamHeals++;
+                            }
+                        }
+                    }
                 }
                 return true;
             }
@@ -327,11 +373,12 @@ namespace BerserkIdle.Combat
             if (_isDead || damage <= 0) return;
 
             damage *= DamageTakenMultiplier;
+            if (Application.isPlaying) CombatEffects.Emit(isCrit ? BerserkIdle.UI.CombatEffect.Critical : BerserkIdle.UI.CombatEffect.Hit, Position + Vector2.up * 0.75f);
             _currentHp -= damage;
             if (IsBoss && !IsEnraged && _currentHp > 0 && _currentHp <= _maxHp * 0.35)
             {
                 IsEnraged = true;
-                _attackCooldown = Mathf.Min(_attackCooldown, _attackInterval / 1.5f);
+                _attackCooldown = Mathf.Min(_attackCooldown, AttackRecovery);
                 _spriteRenderer.color = Color.Lerp(_spawnColor, new Color(1f, 0.3f, 0.2f), 0.5f);
             }
             TriggerFlash();
@@ -370,6 +417,7 @@ namespace BerserkIdle.Combat
         {
             _isDead = true;
             _windupTimer = 0f;
+            _slamHealTimer = 0f;
             if (_intentView != null) _intentView.Hide();
             _currentHp = BigDouble.Zero;
             _deathTimer = 0f;
@@ -392,11 +440,15 @@ namespace BerserkIdle.Combat
             EnsureInitialized();
             IsBoss = false;
             IsEnraged = false;
+            Trait = BossTrait.None;
+            _slamHealTimer = 0f;
+            SlamHeals = 0;
             _eliteAffix = EliteAffix.None;
             _bossAbilityEnabled = false;
             _windupTimer = _heavyAttackCooldown = _vulnerabilityTimer = _vulnerabilityBonus = 0f;
             _heavyAttackCenter = transform.position;
             InterruptCount = HeavyAttacksExecuted = 0;
+            LastHeavyAttackHitHero = false;
             if (_intentView != null) _intentView.Hide();
             _stunTimer = 0f;
             _attackCooldown = _attackInterval;
@@ -418,6 +470,9 @@ namespace BerserkIdle.Combat
         public void OnDespawn()
         {
             _isDead = true;
+            Trait = BossTrait.None;
+            _slamHealTimer = 0f;
+            SlamHeals = 0;
             _windupTimer = _vulnerabilityTimer = 0f;
             if (_intentView != null) _intentView.Hide();
             SetFlash(0f);

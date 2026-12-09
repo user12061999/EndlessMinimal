@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Endless Minimal · UI Design Directions</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #f8f6f1;
+      --muted: #9ea8b9;
+      --canvas: #0b1019;
+      --line: rgba(255,255,255,.11);
+      --panel: #111a29;
+      --panel-2: #172337;
+      --accent: #ffc85b;
+      --accent-2: #72e4bd;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background:
+        radial-gradient(circle at 14% 8%, rgba(75,117,160,.18), transparent 33rem),
+        radial-gradient(circle at 90% 88%, rgba(96,46,105,.16), transparent 28rem),
+        var(--canvas);
+    }
+
+    button { font: inherit; }
+    .board { max-width: 1540px; margin: 0 auto; padding: 42px 34px 60px; }
+    .eyebrow { color: var(--accent); font-size: 11px; font-weight: 800; letter-spacing: .2em; text-transform: uppercase; }
+    h1 { margin: 12px 0 10px; max-width: 820px; font-size: clamp(32px, 4vw, 60px); line-height: .98; letter-spacing: -.045em; }
+    .intro { max-width: 760px; margin: 0; color: var(--muted); font-size: 16px; line-height: 1.65; }
+    .intro strong { color: #e8edf5; font-weight: 650; }
+    .topline { display: flex; align-items: end; justify-content: space-between; gap: 24px; margin-bottom: 32px; }
+    .legend { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; color: #aeb8c8; font-size: 12px; }
+    .legend span { border: 1px solid var(--line); border-radius: 999px; padding: 8px 11px; background: rgba(255,255,255,.035); }
+
+    .directions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: start; }
+    .direction { position: relative; min-width: 0; }
+    .direction-card {
+      width: 100%; padding: 0; overflow: hidden; text-align: left; color: inherit; cursor: pointer;
+      border: 1px solid rgba(255,255,255,.12); border-radius: 25px; background: #101827;
+      box-shadow: 0 18px 50px rgba(0,0,0,.22); transition: transform .22s ease, border-color .22s ease, box-shadow .22s ease;
+    }
+    .direction-card:hover { transform: translateY(-5px); border-color: rgba(255,255,255,.28); box-shadow: 0 28px 70px rgba(0,0,0,.34); }
+    .direction-card.selected { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 32%, transparent), 0 28px 70px rgba(0,0,0,.4); }
+    .direction-card:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+    .direction-head { display: flex; justify-content: space-between; gap: 12px; align-items: start; padding: 18px 19px 15px; }
+    .direction-name { font-size: 18px; font-weight: 800; letter-spacing: -.02em; }
+    .direction-kicker { margin-top: 4px; color: var(--muted); font-size: 12px; line-height: 1.35; }
+    .number { display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--line); border-radius: 50%; color: #aeb8c8; font-size: 12px; font-weight: 800; }
+    .selected .number { color: #14181f; background: var(--accent); border-color: var(--accent); }
+
+    /* Phone previews */
+    .phone-wrap { padding: 0 17px 17px; }
+    .phone { position: relative; width: min(100%, 350px); aspect-ratio: 9 / 16; margin: auto; overflow: hidden; border: 6px solid #283241; border-radius: 30px; background: #152033; box-shadow: 0 13px 25px rgba(0,0,0,.3), inset 0 0 0 1px rgba(255,255,255,.15); }
+    .phone:before { content: ""; position: absolute; z-index: 20; top: 7px; left: 50%; width: 33%; height: 17px; transform: translateX(-50%); border-radius: 0 0 14px 14px; background: #1b202c; }
+    .phone-screen { position: absolute; inset: 0; display: grid; grid-template-rows: 14% 22% 6% 6% 52%; min-height: 0; overflow: hidden; }
+    .phone-head { position: relative; z-index: 2; padding: 25px 15px 9px; background: var(--head); }
+    .phone-head .stage { color: var(--headline); font-size: 14px; font-weight: 900; letter-spacing: .08em; text-align: center; }
+    .currency-row { display: flex; justify-content: space-between; gap: 8px; margin-top: 13px; }
+    .currency { display: flex; align-items: center; gap: 5px; min-width: 0; color: #f9f1d0; font-size: 10px; font-weight: 800; }
+    .currency:last-child { color: #a6e6ff; }
+    .coin { display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: #f7bc46; color: #88520d; font-size: 9px; font-weight: 900; box-shadow: 0 1px 0 rgba(255,255,255,.45) inset; }
+    .gem { width: 11px; height: 13px; border: 2px solid #8ce8ff; transform: rotate(45deg); border-radius: 3px; box-shadow: 0 0 7px rgba(101,224,255,.5); }
+    .battlefield { position: relative; overflow: hidden; background: var(--sky); }
+    .battlefield:before { content: ""; position: absolute; inset: 0; background: var(--hills); opacity: .9; clip-path: polygon(0 48%, 12% 32%, 25% 51%, 39% 20%, 54% 48%, 69% 27%, 82% 52%, 100% 31%, 100% 100%, 0 100%); }
+    .battlefield:after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 25%; background: var(--ground); border-top: 3px solid var(--ground-line); }
+    .sun { position: absolute; top: 14%; right: 14%; width: 25px; height: 25px; border-radius: 50%; background: var(--sun); box-shadow: 0 0 20px var(--sun); }
+    .tree { position: absolute; z-index: 1; bottom: 20%; width: 0; height: 0; border-left: 17px solid transparent; border-right: 17px solid transparent; border-bottom: 58px solid var(--tree); filter: drop-shadow(0 4px 0 rgba(0,0,0,.08)); }
+    .tree:after { content: ""; position: absolute; left: -4px; top: 56px; width: 8px; height: 18px; background: var(--trunk); }
+    .t1 { left: 11%; transform: scale(.76); } .t2 { left: 30%; transform: scale(1.18); } .t3 { right: 9%; transform: scale(.9); } .t4 { right: 25%; transform: scale(.6); }
+    .unit { position: absolute; z-index: 4; bottom: 20%; width: 28px; height: 38px; border-radius: 48% 48% 42% 42%; background: var(--hero); border: 3px solid var(--outline); box-shadow: 0 3px 0 rgba(0,0,0,.18); }
+    .unit:before { content: ""; position: absolute; top: 7px; left: 5px; width: 5px; height: 5px; border-radius: 50%; background: #172334; box-shadow: 11px 0 #172334; }
+    .unit:after { content: ""; position: absolute; width: 13px; height: 3px; top: -7px; right: -13px; transform: rotate(-20deg); border-radius: 3px; background: var(--blade); }
+    .hero { left: 24%; } .enemy { right: 25%; background: var(--enemy); transform: scale(1.15); }
+    .enemy:after { background: #f9d272; transform: rotate(20deg); right: auto; left: -12px; }
+    .hp { position: absolute; z-index: 6; bottom: 58%; left: 17%; width: 56px; height: 5px; overflow: hidden; border-radius: 99px; background: rgba(22,29,36,.7); }
+    .hp i { display: block; width: 72%; height: 100%; background: #73e08d; }
+    .damage { position: absolute; z-index: 7; right: 27%; bottom: 54%; color: #fff4cc; font-size: 11px; font-weight: 900; text-shadow: 0 2px 0 rgba(0,0,0,.4); transform: rotate(-8deg); }
+    .wave { display: flex; align-items: center; gap: 9px; padding: 6px 13px; background: var(--wave); color: var(--wave-text); }
+    .wave-label { font-size: 9px; font-weight: 850; white-space: nowrap; }
+    .wave-track { flex: 1; height: 7px; overflow: hidden; border-radius: 99px; background: rgba(0,0,0,.24); }
+    .wave-track i { display: block; width: 64%; height: 100%; border-radius: inherit; background: var(--progress); }
+    .skills { display: grid; grid-template-columns: 31px repeat(4, 1fr); align-items: center; gap: 5px; padding: 6px 9px; background: var(--skills); }
+    .auto { display: grid; place-items: center; height: 31px; border: 1px solid var(--auto-border); border-radius: 9px; color: var(--auto-text); font-size: 7px; font-weight: 900; writing-mode: vertical-rl; transform: rotate(180deg); }
+    .skill { position: relative; display: grid; place-items: center; height: 33px; border: 1px solid rgba(255,255,255,.22); border-radius: 10px; color: #fff; background: var(--skill); font-size: 8px; font-weight: 850; text-align: center; line-height: 1.05; box-shadow: inset 0 1px 0 rgba(255,255,255,.16); }
+    .skill b { font-size: 13px; line-height: 1; }
+    .bottom { display: grid; grid-template-rows: 27% 73%; min-height: 0; background: var(--bottom); }
+    .nav { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 5px 7px; border-bottom: 1px solid var(--nav-line); }
+    .nav span { display: grid; place-items: center; min-width: 0; border-radius: 8px; color: var(--nav-text); font-size: 7px; font-weight: 900; line-height: 1.05; text-align: center; }
+    .nav span:first-child { color: var(--nav-active-text); background: var(--nav-active); }
+    .upgrade-panel { margin: 5px 8px 7px; padding: 5px; overflow: hidden; border: 1px solid var(--panel-line); border-radius: 11px; background: var(--panel-bg); }
+    .panel-title { display: flex; align-items: center; justify-content: space-between; color: var(--panel-title); font-size: 9px; font-weight: 900; }
+    .panel-title small { color: var(--muted-ui); font-size: 7px; font-weight: 700; }
+    .stat-row { display: grid; grid-template-columns: 18px 1fr auto; align-items: center; gap: 5px; margin-top: 4px; padding: 4px; border: 1px solid var(--row-line); border-radius: 8px; background: var(--row-bg); }
+    .stat-icon { display: grid; place-items: center; width: 17px; height: 17px; border-radius: 6px; color: var(--icon); background: var(--icon-bg); font-size: 9px; }
+    .stat-text { min-width: 0; color: var(--stat-main); font-size: 8px; font-weight: 900; }
+    .stat-text small { display: block; margin-top: 2px; color: var(--stat-sub); font-size: 7px; font-weight: 700; }
+    .upgrade { padding: 5px 7px; border: 0; border-radius: 6px; color: var(--upgrade-text); background: var(--upgrade); font-size: 7px; font-weight: 900; }
+
+    /* Concept palettes */
+    .frontier { --head:#5a3b34; --headline:#ffe183; --sky:#91bdc4; --hills:#4e8574; --sun:#ffe0a1; --ground:#8a6b43; --ground-line:#d6a25c; --tree:#28644e; --trunk:#614b32; --hero:#ffd0a3; --enemy:#b9d8bd; --outline:#17261e; --blade:#f9e09a; --wave:#202533; --wave-text:#f3f5fa; --progress:#47b8f1; --skills:#282328; --auto-border:#76e3aa; --auto-text:#eaffdc; --skill:#214e3c; --bottom:#5a3b34; --nav-line:#392923; --nav-text:#fff3dd; --nav-active:#eea957; --nav-active-text:#34261f; --panel-line:#302936; --panel-bg:#292936; --panel-title:#ffe486; --muted-ui:#b8adbc; --row-line:#171a22; --row-bg:#32323f; --icon:#35291f; --icon-bg:#f3ba60; --stat-main:#f5f3ef; --stat-sub:#8fe098; --upgrade:#4b91eb; --upgrade-text:#fff; }
+    .sky { --head:#173d4e; --headline:#baf4ef; --sky:#9ee1d8; --hills:#59a39c; --sun:#fff2ab; --ground:#78bd90; --ground-line:#d8edb2; --tree:#267e71; --trunk:#806445; --hero:#ffd3a2; --enemy:#e87271; --outline:#1c3640; --blade:#fff1a0; --wave:#ecf5ee; --wave-text:#2b5a58; --progress:#45cf9c; --skills:#143143; --auto-border:#6ff0c2; --auto-text:#c5ffe7; --skill:#236c76; --bottom:#f0f4eb; --nav-line:#d6ded5; --nav-text:#56716f; --nav-active:#ff9b6e; --nav-active-text:#fff; --panel-line:#d0e0da; --panel-bg:#f8fbf5; --panel-title:#246e70; --muted-ui:#78928d; --row-line:#dce8e0; --row-bg:#eef6ef; --icon:#fff; --icon-bg:#4ac9a0; --stat-main:#23474c; --stat-sub:#419e79; --upgrade:#ff926a; --upgrade-text:#fff; }
+    .night { --head:#1c1641; --headline:#f2ce7a; --sky:#362b69; --hills:#5e4d8f; --sun:#f5b87d; --ground:#38365f; --ground-line:#9e78c4; --tree:#27385d; --trunk:#50406d; --hero:#f5b2c4; --enemy:#99a7ed; --outline:#181634; --blade:#94e7ef; --wave:#171328; --wave-text:#e2ddff; --progress:#8e7aff; --skills:#17132b; --auto-border:#e68aff; --auto-text:#f9d9ff; --skill:#58346d; --bottom:#201844; --nav-line:#3d3267; --nav-text:#d6cbed; --nav-active:#d69a54; --nav-active-text:#251b3a; --panel-line:#493e75; --panel-bg:#302653; --panel-title:#f2ce7a; --muted-ui:#a79dc6; --row-line:#4e427d; --row-bg:#3b3162; --icon:#221a38; --icon-bg:#d69a54; --stat-main:#f3edff; --stat-sub:#8de0cc; --upgrade:#8269ed; --upgrade-text:#fff; }
+
+    .details { padding: 16px 19px 20px; border-top: 1px solid rgba(255,255,255,.08); }
+    .details h2 { margin: 0; font-size: 15px; letter-spacing: -.02em; }
+    .details p { min-height: 40px; margin: 7px 0 13px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip { border: 1px solid rgba(255,255,255,.1); border-radius: 999px; padding: 5px 8px; color: #c3ccda; background: rgba(255,255,255,.035); font-size: 10px; }
+
+    .selection { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-top: 28px; padding: 18px 20px; border: 1px solid rgba(255,255,255,.13); border-radius: 17px; background: linear-gradient(110deg, rgba(255,255,255,.065), rgba(255,255,255,.02)); }
+    .selection-copy { min-width: 0; }
+    .selection-label { color: var(--accent); font-size: 10px; font-weight: 900; letter-spacing: .17em; text-transform: uppercase; }
+    .selection h3 { margin: 5px 0 3px; font-size: 20px; }
+    .selection p { margin: 0; color: var(--muted); font-size: 13px; }
+    .choice { flex: none; border: 0; border-radius: 10px; padding: 12px 17px; color: #14181f; background: var(--accent); cursor: pointer; font-size: 12px; font-weight: 900; box-shadow: 0 6px 16px rgba(0,0,0,.2); }
+    .choice:hover { filter: brightness(1.08); }
+    .library-link { display: inline-flex; align-items: center; gap: 9px; margin-top: 10px; padding: 10px 13px; border: 1px solid rgba(255,200,91,.35); border-radius: 10px; color: #ffe5a3; background: rgba(255,200,91,.08); font-size: 12px; font-weight: 800; text-decoration: none; }
+    .library-link:hover { background: rgba(255,200,91,.16); }
+    .note { margin-top: 18px; color: #7e8a9c; font-size: 11px; line-height: 1.5; }
+
+    @media (max-width: 1050px) {
+      .directions { grid-template-columns: 1fr; max-width: 600px; margin: auto; }
+      .topline { display: block; } .legend { justify-content: start; margin-top: 18px; }
+      .direction-card { display: grid; grid-template-columns: minmax(230px, 42%) 1fr; }
+      .direction-head { grid-column: 1; grid-row: 1; } .phone-wrap { grid-column: 1; grid-row: 2; padding-top: 0; }
+      .details { grid-column: 2; grid-row: 1 / span 2; align-self: center; border-top: 0; border-left: 1px solid rgba(255,255,255,.08); }
+    }
+    @media (max-width: 800px) {
+      .direction-card { display: block; }
+      .direction-head, .phone-wrap, .details { grid-column: auto; grid-row: auto; }
+      .details { border-top: 1px solid rgba(255,255,255,.08); border-left: 0; }
+    }
+    @media (max-width: 620px) {
+      .board { padding: 28px 14px 40px; } h1 { font-size: 38px; }
+      .direction-card { display: block; } .details { border-top: 1px solid rgba(255,255,255,.08); border-left: 0; }
+      .selection { display: block; } .choice { width: 100%; margin-top: 15px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="board">
+    <div class="topline">
+      <div>
+        <div class="eyebrow">Endless Minimal · UI direction board</div>
+        <h1>Chọn cảm giác cho giao diện chiến đấu</h1>
+        <p class="intro">Ba hướng dưới đây giữ nguyên cấu trúc gameplay hiện tại, nhưng làm UI có <strong>thứ bậc thị giác rõ hơn</strong>, nút bấm có trọng lượng hơn và màn hình 9:16 bớt cảm giác “bảng điều khiển phẳng”. Bấm vào từng bản để chọn hướng bạn thích.</p>
+      </div>
+      <div class="legend"><span>3 concept</span><span>Portrait 9:16</span><span>Visual prototype</span></div>
+    </div>
+
+    <section class="directions" aria-label="UI design directions">
+      <article class="direction">
+        <button class="direction-card selected" data-theme="frontier" aria-pressed="true">
+          <div class="direction-head"><div><div class="direction-name">Frontier Adventure</div><div class="direction-kicker">Ấm áp · phiêu lưu · thân thiện</div></div><div class="number">01</div></div>
+          <div class="phone-wrap"><div class="phone frontier"><div class="phone-screen">
+            <div class="phone-head"><div class="stage">STAGE 06 · FRONTIER FOREST</div><div class="currency-row"><div class="currency"><i class="coin">G</i> 100.00 K</div><div class="currency"><i class="gem"></i> 300</div></div></div>
+            <div class="battlefield"><i class="sun"></i><i class="tree t1"></i><i class="tree t2"></i><i class="tree t3"></i><i class="tree t4"></i><i class="unit hero"></i><i class="unit enemy"></i><i class="hp"><b></b></i><i class="damage">CRIT! 2.4K</i></div>
+            <div class="wave"><span class="wave-label">BOSS READY · BULWARK</span><span class="wave-track"><i></i></span></div>
+            <div class="skills"><span class="auto">AUTO<br>ON</span><span class="skill"><b>✦</b>WHIRL</span><span class="skill"><b>ϟ</b>THUNDER</span><span class="skill"><b>◈</b>BLOOD</span><span class="skill"><b>✹</b>ROAR</span></div>
+            <div class="bottom"><div class="nav"><span>⚔<br>TRAIN</span><span>▣<br>GEAR</span><span>◆<br>SUMMON</span><span>♟<br>PARTY</span><span>★<br>GOALS</span></div><div class="upgrade-panel"><div class="panel-title"><span>TRAINING</span><small>ATK · HP · CRIT</small></div><div class="stat-row"><i class="stat-icon">⚔</i><span class="stat-text">ATTACK<small>Lv. 10 · 87.24</small></span><span class="upgrade">+10 LV</span></div><div class="stat-row"><i class="stat-icon">♥</i><span class="stat-text">HEALTH<small>Lv. 10 · 607.90</small></span><span class="upgrade">+10 LV</span></div><div class="stat-row"><i class="stat-icon">✦</i><span class="stat-text">CRIT RATE<small>Lv. 05 · 15.0%</small></span><span class="upgrade">+1 LV</span></div></div></div>
+          </div></div></div>
+          <div class="details"><h2>Adventure postcard</h2><p>Giữ chất idle RPG vui mắt, dùng nâu đất và vàng ấm để gắn UI với thế giới rừng và hành trình tiến về phía trước.</p><div class="chips"><span class="chip">Strong stage header</span><span class="chip">Warm rewards</span><span class="chip">Clear CTA</span></div></div>
+        </button>
+      </article>
+
+      <article class="direction">
+        <button class="direction-card" data-theme="sky" aria-pressed="false">
+          <div class="direction-head"><div><div class="direction-name">Skybound Casual</div><div class="direction-kicker">Sáng · gọn · dễ tiếp cận</div></div><div class="number">02</div></div>
+          <div class="phone-wrap"><div class="phone sky"><div class="phone-screen">
+            <div class="phone-head"><div class="stage">STAGE 06 · FRONTIER FOREST</div><div class="currency-row"><div class="currency"><i class="coin">G</i> 100.00 K</div><div class="currency"><i class="gem"></i> 300</div></div></div>
+            <div class="battlefield"><i class="sun"></i><i class="tree t1"></i><i class="tree t2"></i><i class="tree t3"></i><i class="tree t4"></i><i class="unit hero"></i><i class="unit enemy"></i><i class="hp"><b></b></i><i class="damage">CRIT! 2.4K</i></div>
+            <div class="wave"><span class="wave-label">BOSS READY · BULWARK</span><span class="wave-track"><i></i></span></div>
+            <div class="skills"><span class="auto">AUTO<br>ON</span><span class="skill"><b>✦</b>WHIRL</span><span class="skill"><b>ϟ</b>THUNDER</span><span class="skill"><b>◈</b>BLOOD</span><span class="skill"><b>✹</b>ROAR</span></div>
+            <div class="bottom"><div class="nav"><span>⚔<br>TRAIN</span><span>▣<br>GEAR</span><span>◆<br>SUMMON</span><span>♟<br>PARTY</span><span>★<br>GOALS</span></div><div class="upgrade-panel"><div class="panel-title"><span>TRAINING</span><small>ATK · HP · CRIT</small></div><div class="stat-row"><i class="stat-icon">⚔</i><span class="stat-text">ATTACK<small>Lv. 10 · 87.24</small></span><span class="upgrade">+10 LV</span></div><div class="stat-row"><i class="stat-icon">♥</i><span class="stat-text">HEALTH<small>Lv. 10 · 607.90</small></span><span class="upgrade">+10 LV</span></div><div class="stat-row"><i class="stat-icon">✦</i><span class="stat-text">CRIT RATE<small>Lv. 05 · 15.0%</small></span><span class="upgrade">+1 LV</span></div></div></div>
+          </div></div></div>
+          <div class="details"><h2>Clean quest board</h2><p>Màu sáng hơn, các card “thở” nhiều hơn và CTA coral nổi bật. Phù hợp nếu muốn game nhẹ, phổ thông và đọc nhanh trên máy nhỏ.</p><div class="chips"><span class="chip">Bright contrast</span><span class="chip">Friendly cards</span><span class="chip">Fast scanning</span></div></div>
+        </button>
+      </article>
+
+      <article class="direction">
+        <button class="direction-card" data-theme="night" aria-pressed="false">
+          <div class="direction-head"><div><div class="direction-name">Nightfall Fantasy</div><div class="direction-kicker">Tối · huyền bí · cao cấp</div></div><div class="number">03</div></div>
+          <div class="phone-wrap"><div class="phone night"><div class="phone-screen">
+            <div class="phone-head"><div class="stage">STAGE 06 · FRONTIER FOREST</div><div class="currency-row"><div class="currency"><i class="coin">G</i> 100.00 K</div><div class="currency"><i class="gem"></i> 300</div></div></div>
+            <div class="battlefield"><i class="sun"></i><i class="tree t1"></i><i class="tree t2"></i><i class="tree t3"></i><i class="tree t4"></i><i class="unit hero"></i><i class="unit enemy"></i><i class="hp"><b></b></i><i class="damage">CRIT! 2.4K</i></div>
+            <div class="wave"><span class="wave-label">BOSS READY · BULWARK</span><span class="wave-track"><i></i></span></div>
+            <div class="skills"><span class="auto">AUTO<br>ON</span><span class="skill"><b>✦</b>WHIRL</span><span class="skill"><b>ϟ</b>THUNDER</span><span class="skill"><b>◈</b>BLOOD</span><span class="skill"><b>✹</b>ROAR</span></div>
+            <div class="bottom"><div class="nav"><span>⚔<br>TRAIN</span><span>▣<br>GEAR</span><span>◆<br>SUMMON</span><span>♟<br>PARTY</span><span>★<br>GOALS</span></div><div class="upgrade-panel"><div class="panel-title"><span>TRAINING</span><small>ATK · HP · CRIT</small></div><div class="stat-row"><i class="stat-icon">⚔</i><span class="stat-text">ATTACK<small>Lv. 10 · 87.24</small></span><span class="upgrade">+10 LV</span></div><div class="stat-row"><i class="stat-icon">♥</i><span class="stat-text">HEALTH<small>Lv. 10 · 607.90</small></span><span class="upgrade">+10 LV</span></div><div class="stat-row"><i class="stat-icon">✦</i><span class="stat-text">CRIT RATE<small>Lv. 05 · 15.0%</small></span><span class="upgrade">+1 LV</span></div></div></div>
+          </div></div></div>
+          <div class="details"><h2>Moonlit command deck</h2><p>Dùng navy, violet và cyan để biến combat thành tâm điểm. Có cảm giác “premium” hơn, hợp với boss, skill và hiệu ứng fantasy.</p><div class="chips"><span class="chip">Premium mood</span><span class="chip">Combat focus</span><span class="chip">Neon accents</span></div></div>
+        </button>
+      </article>
+    </section>
+
+    <section class="selection" aria-live="polite">
+      <div class="selection-copy"><div class="selection-label">Đang chọn</div><h3 id="selected-title">01 · Frontier Adventure</h3><p id="selected-copy">Hướng phiêu lưu ấm áp, gần với thế giới rừng hiện tại nhưng có phân cấp rõ ràng hơn.</p></div>
+      <button class="choice" id="confirm">CHỌN HƯỚNG NÀY</button>
+    </section>
+    <a class="library-link" href="GUIProCatalog.html">Xem toàn bộ thư viện GUI Pro <span aria-hidden="true">↗</span></a>
+    <p class="note">Đây là bản demo thị giác: các nút trong màn hình điện thoại chỉ để minh họa bố cục. Sau khi bạn chọn hướng, mình sẽ chuyển theme đó vào UI Unity thật và giữ nguyên logic/gameplay.</p>
+  </main>
+  <script>
+    const copy = {
+      frontier: ['01 · Frontier Adventure', 'Hướng phiêu lưu ấm áp, gần với thế giới rừng hiện tại nhưng có phân cấp rõ ràng hơn.'],
+      sky: ['02 · Skybound Casual', 'Hướng sáng, thân thiện và dễ đọc nhanh, ưu tiên khoảng thở cùng CTA nổi bật.'],
+      night: ['03 · Nightfall Fantasy', 'Hướng tối huyền bí, đẩy combat và boss thành tâm điểm với cảm giác cao cấp hơn.']
+    };
+    const title = document.getElementById('selected-title');
+    const desc = document.getElementById('selected-copy');
+    const confirm = document.getElementById('confirm');
+    let selected = 'frontier';
+    function select(card) {
+      selected = card.dataset.theme;
+      document.querySelectorAll('.direction-card').forEach(item => {
+        const active = item === card;
+        item.classList.toggle('selected', active);
+        item.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      title.textContent = copy[selected][0];
+      desc.textContent = copy[selected][1];
+      confirm.textContent = 'CHỌN ' + copy[selected][0].split(' · ')[1].toUpperCase();
+    }
+    document.querySelectorAll('.direction-card').forEach(card => card.addEventListener('click', () => select(card)));
+    confirm.addEventListener('click', () => {
+      confirm.textContent = 'ĐÃ GHI NHẬN · ' + copy[selected][0].split(' · ')[1].toUpperCase();
+      confirm.style.background = '#72e4bd';
+    });
+  </script>
+</body>
+</html>

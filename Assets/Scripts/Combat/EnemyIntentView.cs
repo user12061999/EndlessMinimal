@@ -45,10 +45,14 @@ namespace BerserkIdle.Combat
         {
             bool charging = enemy.IsWindingUp;
             bool exposed = enemy.VulnerabilityRemaining > 0f;
-            if (enemy.IsDead || (!enemy.IsElite && !charging && !exposed)) { Hide(); return; }
+            bool trait = enemy.IsBoss && enemy.Trait != BossTrait.None;
+            if (enemy.IsDead || (!enemy.IsElite && !charging && !exposed && !trait)) { Hide(); return; }
 
             Color color = charging ? new Color(1f, 0.25f, 0.15f)
                 : exposed ? new Color(1f, 0.85f, 0.25f)
+                : trait && enemy.Trait == BossTrait.Bulwark ? new Color(0.45f, 0.8f, 1f)
+                : trait && enemy.Trait == BossTrait.Blooddrinker ? new Color(0.85f, 0.35f, 0.7f)
+                : trait ? new Color(1f, 0.5f, 0.25f)
                 : enemy.Affix == EliteAffix.Armored ? new Color(0.45f, 0.8f, 1f)
                 : enemy.Affix == EliteAffix.Frenzied ? new Color(1f, 0.4f, 0.3f)
                 : new Color(0.45f, 1f, 0.6f);
@@ -89,10 +93,13 @@ namespace BerserkIdle.Combat
                 labelX = center.x + direction * radius * 0.55f;
             }
             _label.transform.position = new Vector3(labelX,
-                enemy.Position.y + Mathf.Max(0.8f, topOffset * 0.45f) + 0.18f, -0.1f);
+                enemy.Position.y + Mathf.Max(0.8f, topOffset * 0.45f) + 0.92f, -0.1f);
             _label.color = color;
             _label.text = charging ? $"CHARGING {enemy.WindupRemaining:F1}s"
                 : exposed ? $"EXPOSED +{enemy.VulnerabilityBonus:P0}"
+                : trait && enemy.SlamHealRemaining > 0f ? "BLOOD DRAIN"
+                : trait && enemy.Trait == BossTrait.Bulwark ? enemy.IsGuarded ? "BULWARK · ARMORED" : "GUARD BROKEN"
+                : trait ? BossTraits.Name(enemy.Trait)
                 : enemy.AffixName;
         }
 

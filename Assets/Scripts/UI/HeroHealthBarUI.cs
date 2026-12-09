@@ -15,6 +15,8 @@ namespace BerserkIdle.UI
         private Sprite _sprite;
         private BerserkIdle.Equipment.HeroEquipmentView _equipment;
 
+        public Transform LabelTransform => _label != null ? _label.transform : null;
+
         private void Start()
         {
             _hero = GetComponent<HeroController>();

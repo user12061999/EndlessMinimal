@@ -28,6 +28,7 @@ namespace BerserkIdle.UI
         private HeroController _hero;
         private StatManager _subscribedStats;
         private HeroCombat _combat;
+        private float _combatLineRefreshTimer;
 
         private void Start()
         {
@@ -59,6 +60,45 @@ namespace BerserkIdle.UI
 
             int stage = StageManager.Instance != null ? StageManager.Instance.CurrentStage : 1;
             SetStageText(ExpeditionRegions.StageTitle(stage));
+            PolishHeader();
+        }
+
+        private void PolishHeader()
+        {
+            var theme = CombatPresentation.Current;
+            if (theme == null) return;
+            CasualUI.Apply(transform);
+            AddCurrencyPill(_goldText, theme.goldIcon, new Vector2(0.06f, 0.57f), new Vector2(0.49f, 0.76f));
+            AddCurrencyPill(_diamondsText, theme.diamondIcon, new Vector2(0.51f, 0.57f), new Vector2(0.94f, 0.76f));
+            foreach (var slider in GetComponentsInChildren<Slider>(true))
+            {
+                var baseImage = slider.GetComponent<Image>();
+                if (baseImage != null) { baseImage.sprite = theme.barBackground; baseImage.type = Image.Type.Sliced; baseImage.color = CasualUI.Navy; baseImage.raycastTarget = false; }
+                slider.interactable = false;
+                slider.transition = Selectable.Transition.None;
+                var background = slider.transform.Find("Background")?.GetComponent<Image>();
+                if (background != null) { background.sprite = theme.barBackground; background.type = Image.Type.Sliced; background.color = CasualUI.Navy; }
+                var fill = slider.fillRect != null ? slider.fillRect.GetComponent<Image>() : null;
+                if (fill != null) { fill.sprite = theme.barFill; fill.type = Image.Type.Sliced; fill.pixelsPerUnitMultiplier = 3f; }
+            }
+        }
+
+        private void AddCurrencyPill(TextMeshProUGUI label, Sprite icon, Vector2 min, Vector2 max)
+        {
+            if (label == null) return;
+            var pill = new GameObject(label.name + "Pill", typeof(RectTransform), typeof(Image));
+            pill.layer = gameObject.layer; pill.transform.SetParent(transform, false);
+            pill.transform.SetAsFirstSibling();
+            var rect = (RectTransform)pill.transform;
+            rect.anchorMin = min; rect.anchorMax = max; rect.offsetMin = rect.offsetMax = Vector2.zero;
+            CasualUI.SurfaceImage(pill.GetComponent<Image>(), true);
+            pill.GetComponent<Image>().raycastTarget = false;
+            CasualUI.Icon(pill.transform, "CurrencyIcon", icon, new Vector2(0.035f, 0.1f), new Vector2(0.18f, 0.9f));
+            label.transform.SetParent(pill.transform, false);
+            label.rectTransform.anchorMin = new Vector2(0.21f, 0.1f); label.rectTransform.anchorMax = new Vector2(0.95f, 0.9f);
+            label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
+            label.alignment = TextAlignmentOptions.MidlineLeft;
+            label.enableAutoSizing = true; label.fontSizeMin = 18; label.fontSizeMax = 27;
         }
 
         private void OnDestroy()
@@ -74,6 +114,15 @@ namespace BerserkIdle.UI
                 _hero.OnRageChanged -= UpdateRage;
                 _hero.OnBerserkStateChanged -= HandleBerserkState;
             }
+        }
+
+        private void Update()
+        {
+            if (_combat == null || _combat.CounterattackRemaining <= 0f) return;
+            _combatLineRefreshTimer -= Time.deltaTime;
+            if (_combatLineRefreshTimer > 0f) return;
+            _combatLineRefreshTimer = 0.1f;
+            RefreshCombatLine();
         }
 
         public void SetStageText(string stageTitle)
@@ -95,12 +144,12 @@ namespace BerserkIdle.UI
 
             if (_goldText != null)
             {
-                _goldText.text = $"GOLD: {BigNumberFormatter.Format(StatManager.Instance.Gold)}";
+                _goldText.text = BigNumberFormatter.Format(StatManager.Instance.Gold);
             }
 
             if (_diamondsText != null)
             {
-                _diamondsText.text = $"DIAMONDS: {StatManager.Instance.Diamonds:N0}";
+                _diamondsText.text = $"{StatManager.Instance.Diamonds:N0}";
             }
         }
 
@@ -119,6 +168,7 @@ namespace BerserkIdle.UI
             if (_rageText == null || _hero == null) return;
             string rage = _hero.IsBerserk ? "BERSERK!" : $"RAGE {Mathf.RoundToInt(_hero.RagePercent * 100f)}%";
             string combo = _combat == null ? "" : _combat.ShowingFinisher ? "FINISHER!"
+                : _combat.CounterattackRemaining > 0f ? $"COUNTER {_combat.CounterattackRemaining:F1}s"
                 : $"COMBO {_combat.ComboHits}/{_combat.FinisherEvery}";
             _rageText.text = rage + "   ·   " + combo;
         }

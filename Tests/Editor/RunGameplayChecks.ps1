@@ -26,7 +26,7 @@ $validationAssets = Join-Path $ValidationRoot 'Assets'
 Get-ChildItem -LiteralPath (Join-Path $projectRoot 'Assets') | Copy-Item -Destination $validationAssets -Recurse -Force
 Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.cs' | Copy-Item -Destination (Join-Path $validationAssets 'Editor') -Force
 $steps = @('CombatSceneValidation', 'GameplayValidation', 'CombatDepthValidation', 'SideScrollValidation',
-    'PartyValidation', 'GoalsValidation', 'EquipmentEnhancementValidation', 'WeaponQualityValidation', 'AdventureFlowValidation', 'TrainingAutomationValidation', 'BossLootValidation', 'DodgeValidation', 'EquipmentLoadoutValidation', 'SkillTrainingValidation', 'EquipmentSearchValidation', 'CombatCaptureValidation', 'CombatPlayValidation')
+    'PartyValidation', 'GoalsValidation', 'EquipmentEnhancementValidation', 'WeaponQualityValidation', 'AdventureFlowValidation', 'TrainingAutomationValidation', 'BossLootValidation', 'DodgeValidation', 'EquipmentLoadoutValidation', 'SkillTrainingValidation', 'EquipmentSearchValidation', 'BossTraitValidation', 'CombatCaptureValidation', 'CombatPlayValidation')
 if ($Build) { $steps += 'CombatBuildValidation' }
 foreach ($step in $steps) {
     $log = Join-Path $ValidationRoot "$step.log"

@@ -41,9 +41,7 @@ namespace BerserkIdle.UI
 
             var panel = Area("Card", transform, 0.055f, 0.2f, 0.945f, 0.83f);
             var image = panel.gameObject.AddComponent<Image>();
-            image.sprite = _buttonSprite;
-            image.type = Image.Type.Sliced;
-            image.color = new Color(0.12f, 0.15f, 0.21f, 1f);
+            CasualUI.ModalSurface(image);
             var heading = Label("Heading", panel, 0.05f, 0.95f, 0.48f, 0.99f, 23);
             heading.text = "ITEM DETAILS";
             heading.color = new Color(1f, 0.85f, 0.4f);
@@ -76,6 +74,7 @@ namespace BerserkIdle.UI
             _enhanceBtn = CreateButton("Enhance", panel, 0.53f, 0.055f, 0.94f, 0.14f, "ENHANCE +1", out _enhanceText);
             _enhanceBtn.GetComponent<Image>().color = new Color(0.25f, 0.65f, 0.4f);
             _enhanceBtn.onClick.AddListener(Enhance);
+            CasualUI.Apply(transform);
         }
 
         public void Show(string itemId)
@@ -86,6 +85,7 @@ namespace BerserkIdle.UI
             transform.SetAsLastSibling();
             gameObject.SetActive(true);
             Refresh();
+            UIPanelMotion.Reveal(gameObject, true);
         }
 
         public void Close() => gameObject.SetActive(false);
@@ -201,7 +201,11 @@ namespace BerserkIdle.UI
 
         private void Enhance()
         {
-            if (_stats != null && _stats.TryEnhanceItem(_itemId)) SaveSystem.Instance.SaveGame();
+            if (_stats != null && _stats.TryEnhanceItem(_itemId))
+            {
+                SaveSystem.Instance.SaveGame();
+                BattleFeedbackUI.Show("EQUIPMENT ENHANCED");
+            }
         }
 
         private RectTransform Area(string name, Transform parent, float xMin, float yMin, float xMax, float yMax)

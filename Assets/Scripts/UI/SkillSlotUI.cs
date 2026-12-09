@@ -72,6 +72,7 @@ namespace BerserkIdle.UI
                 _skillLabel.text = GetDisplayName(skill);
                 _skillLabel.enabled = skill.skillIcon == null;
             }
+            ApplyPresentationIcon();
             if (_button != null && _button.targetGraphic != null)
                 _button.targetGraphic.color = Color.Lerp(new Color(0.08f, 0.1f, 0.15f), skill.skillThemeColor, 0.5f);
         }
@@ -89,6 +90,46 @@ namespace BerserkIdle.UI
                 _cooldownOverlay.fillAmount = locked ? 1f : _cooldownMax > 0 ? Mathf.Clamp01(_cooldownCurrent / _cooldownMax) : 0f;
             if (_button != null) _button.interactable = !locked && _skill != null && _cooldownCurrent <= 0;
             if (locked && _cooldownText != null) _cooldownText.text = "";
+            ApplyPresentationIcon();
+        }
+
+        private void ApplyPresentationIcon()
+        {
+            var theme = CombatPresentation.Current;
+            if (theme == null || _skill == null || _icon == null) return;
+            int index = (int)_skill.skillType;
+            if (index < 0 || index >= theme.skillIcons.Length) return;
+            _icon.sprite = theme.skillIcons[index];
+            _icon.enabled = true; _icon.preserveAspect = true; _icon.raycastTarget = false;
+            _icon.color = _locked ? CasualUI.Muted : Color.Lerp(_skill.skillThemeColor, Color.white, 0.6f);
+            _icon.rectTransform.anchorMin = new Vector2(0.24f, 0.4f);
+            _icon.rectTransform.anchorMax = new Vector2(0.76f, 0.92f);
+            _icon.rectTransform.offsetMin = _icon.rectTransform.offsetMax = Vector2.zero;
+            if (_cooldownText != null)
+            {
+                _cooldownText.rectTransform.anchorMin = new Vector2(0.04f, 0.4f);
+                _cooldownText.rectTransform.anchorMax = new Vector2(0.96f, 0.92f);
+                _cooldownText.rectTransform.offsetMin = _cooldownText.rectTransform.offsetMax = Vector2.zero;
+                _cooldownText.alignment = TextAlignmentOptions.Center;
+                _cooldownText.enableAutoSizing = true;
+                _cooldownText.fontSizeMin = 20;
+                _cooldownText.fontSizeMax = 26;
+                _cooldownText.raycastTarget = false;
+            }
+            if (_skillLabel != null)
+            {
+                _skillLabel.enabled = true;
+                _skillLabel.rectTransform.anchorMin = new Vector2(0.03f, 0.02f);
+                _skillLabel.rectTransform.anchorMax = new Vector2(0.97f, 0.37f);
+                _skillLabel.rectTransform.offsetMin = _skillLabel.rectTransform.offsetMax = Vector2.zero;
+                _skillLabel.enableAutoSizing = true; _skillLabel.fontSizeMin = 10; _skillLabel.fontSizeMax = 15;
+            }
+            if (_button != null)
+            {
+                var background = _button.GetComponent<Image>();
+                background.sprite = theme.secondaryButton; background.type = Image.Type.Sliced;
+                background.pixelsPerUnitMultiplier = 3f;
+            }
         }
 
         public static string GetDisplayName(SkillDataSO skill)

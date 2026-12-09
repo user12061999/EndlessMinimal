@@ -20,7 +20,12 @@ namespace BerserkIdle.UI
         private void Awake()
         {
             SetupListeners();
-            if (_panel != null) _panel.SetActive(false);
+            if (_panel != null)
+            {
+                var card = _panel.transform.Find("Card");
+                if (card != null) CasualUI.ModalSurface(card.GetComponent<Image>());
+                _panel.SetActive(false);
+            }
             // The dialog may hide its own GameObject, so subscribe before Start can be skipped.
             _save = SaveSystem.Instance;
             _save.OnOfflineRewardGranted += ShowPopup;
@@ -91,6 +96,7 @@ namespace BerserkIdle.UI
             }
 
             _panel.SetActive(true);
+            UIPanelMotion.Reveal(_panel, true);
         }
 
         public void ClosePopup()

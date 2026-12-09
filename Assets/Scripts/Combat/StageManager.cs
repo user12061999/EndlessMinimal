@@ -295,6 +295,8 @@ namespace BerserkIdle.Combat
             }
 
             OnBossFightEnded?.Invoke(_encounterStage, true);
+            if (Application.isPlaying && EnemyManager.Instance.Hero != null)
+                CombatEffects.Emit(BerserkIdle.UI.CombatEffect.Victory, (Vector2)EnemyManager.Instance.Hero.transform.position + Vector2.up * 1f);
 
             // Advance Stage
             if (_currentStage < int.MaxValue) _currentStage++;

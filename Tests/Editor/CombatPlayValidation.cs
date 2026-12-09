@@ -162,6 +162,7 @@ public static class CombatPlayValidation
             "The playable scene starts on the side-view battlefield");
         Check(_hero.MaxHp == _stats.TotalHp && _hero.GetComponent<HeroCombat>().BaseAtk == _stats.TotalAtk, "Scene startup applies equipped stats");
         ValidateEquipmentCatalogue();
+        ValidatePresentation();
         Time.timeScale = 20;
         Time.maximumDeltaTime = 0.1f;
         Application.targetFrameRate = 300;
@@ -177,6 +178,13 @@ public static class CombatPlayValidation
         SkillSlotUI[] slots = skillBar.GetComponentsInChildren<SkillSlotUI>();
         Check(slots.Length == 6 && slots.All(slot => !string.IsNullOrEmpty(Get<TextMeshProUGUI>(slot, "_skillLabel").text)), "All skill slots have readable names or an empty label");
         Check(slots.All(slot => Get<Image>(slot, "_cooldownOverlay").type == Image.Type.Filled && Get<Image>(slot, "_cooldownOverlay").sprite != null), "Skill cooldown overlays have a sprite and use radial fill");
+        foreach (var slot in slots)
+        {
+            var name = Get<TextMeshProUGUI>(slot, "_skillLabel");
+            var cooldown = Get<TextMeshProUGUI>(slot, "_cooldownText");
+            Check(!GetWorldRect(name.rectTransform).Overlaps(GetWorldRect(cooldown.rectTransform)),
+                "Skill names remain clear of cooldown numbers: " + name.text);
+        }
         Check(!SkillManager.Instance.IsSkillUnlocked(4) && !SkillManager.Instance.IsSkillUnlocked(5), "Advanced skills start locked in stage one");
 
         _ui.SwitchTab(NavTab.Training);
@@ -269,6 +277,112 @@ public static class CombatPlayValidation
         _phase = Phase.GachaResults;
     }
 
+    private static void ValidatePresentation()
+    {
+        var theme = CombatPresentation.Current;
+        Check(theme != null && theme.panel != null && theme.card != null && theme.button != null && theme.goldButton != null,
+            "The actual scene loads the configured GUI Pro presentation assets");
+        Check(theme.navigationIcons.Length == 5 && theme.navigationIcons.All(icon => icon != null)
+            && theme.skillIcons.Length == 6 && theme.skillIcons.All(icon => icon != null)
+            && theme.goldIcon != null && theme.diamondIcon != null,
+            "Navigation, all six skills and currencies have real GUI pack icons");
+        Check(theme.effects.Length == 12 && theme.effects.All(prefab => prefab != null),
+            "Every combat action has a referenced Epic Toon prefab");
+        var effects = SkillManager.Instance.GetComponent<CombatEffects>();
+        Check(effects != null, "The combat scene owns one bounded Epic Toon effect pool");
+        for (int i = 0; i < 12; i++)
+        {
+            effects.Play((CombatEffect)i, (Vector2)_hero.transform.position + Vector2.up);
+            effects.Tick(0.08f);
+        }
+        Check(effects.PooledCount == 12, "The first full effect cycle creates exactly one instance per effect kind");
+        for (int pass = 0; pass < 10; pass++)
+            for (int i = 0; i < 12; i++) { effects.Play((CombatEffect)i, _hero.transform.position); effects.Tick(0.07f); }
+        int count = effects.PooledCount;
+        Check(count <= CombatEffects.Capacity && effects.ActiveCount <= CombatEffects.Capacity,
+            "Repeated combat bursts remain within the shared twenty-four-effect limit");
+        foreach (var particle in effects.GetComponentsInChildren<ParticleSystem>(true))
+        {
+            Check(!particle.main.loop && particle.main.stopAction == ParticleSystemStopAction.None && particle.main.maxParticles <= 64,
+                "Pooled Epic Toon systems cannot loop, destroy themselves or exceed the particle budget");
+            Check(particle.GetComponent<ParticleSystemRenderer>().sortingOrder < 490,
+                "Particles render behind the Ground Slam warning and combat HUD");
+        }
+        effects.Tick(3f);
+        Check(effects.ActiveCount == 0, "Particle effects retire after a bounded visual lifetime");
+        for (int i = 0; i < 12; i++) effects.Play((CombatEffect)i, _hero.transform.position);
+        Check(effects.PooledCount == count, "A warmed effect pool reuses its objects across later casts");
+        effects.enabled = false;
+        Check(effects.ActiveCount == 0, "Disabling combat effects immediately hides pooled particles");
+        CombatEffects.Emit(CombatEffect.Victory, _hero.transform.position);
+        Check(effects.ActiveCount == 0 && effects.PooledCount == count,
+            "Combat events cannot reactivate or grow a disabled particle pool");
+        effects.enabled = true;
+        var trainingTab = Get<Button>(_ui, "_tabTrainingBtn");
+        Check(trainingTab.GetComponent<UIPressFeedback>() != null && trainingTab.transform.Find("ThemeIcon") != null,
+            "The real navigation retains pointer feedback and a meaningful tab icon");
+        for (int pass = 0; pass < 3; pass++)
+        {
+            foreach (var tab in new[] { NavTab.Inventory, NavTab.Party, NavTab.Goals, NavTab.Gacha, NavTab.Training })
+            {
+                _ui.SwitchTab(tab);
+                var panel = tab == NavTab.Inventory ? Get<GameObject>(_ui, "_inventoryPanel")
+                    : tab == NavTab.Party ? Get<GameObject>(_ui, "_partyPanel")
+                    : tab == NavTab.Goals ? Get<GameObject>(_ui, "_goalsPanel")
+                    : tab == NavTab.Gacha ? Get<GameObject>(_ui, "_gachaPanel") : Get<GameObject>(_ui, "_trainingPanel");
+                var group = panel.GetComponent<CanvasGroup>();
+                Check(group != null && panel.GetComponents<UIPanelMotion>().Length == 1 && panel.GetComponents<CanvasGroup>().Length == 1,
+                    "Rapid tab changes retain one valid animation and CanvasGroup on " + tab);
+                DG.Tweening.DOTween.Complete(group);
+                Check(Mathf.Approximately(group.alpha, 1f) && panel.transform.localScale == Vector3.one,
+                    "Reopened panels finish fully visible at their normal size: " + tab);
+            }
+        }
+        ValidateModalSurfaces();
+    }
+
+    private static void ValidateModalSurfaces()
+    {
+        var theme = CombatPresentation.Current;
+        _ui.SwitchTab(NavTab.Training);
+        var training = UnityEngine.Object.FindObjectOfType<TrainingTabUI>();
+        training.ShowSkillTraining();
+        var skills = UnityEngine.Object.FindObjectOfType<SkillTrainingUI>();
+        CheckModalSurface(skills, theme, "Skill Training");
+        skills.Close();
+
+        _ui.SwitchTab(NavTab.Goals);
+        var goals = UnityEngine.Object.FindObjectOfType<GoalsTabUI>();
+        goals.ShowJournal();
+        var journal = UnityEngine.Object.FindObjectOfType<AdventureJournalUI>();
+        CheckModalSurface(journal, theme, "Adventure Journal");
+        journal.Close();
+
+        _ui.SwitchTab(NavTab.Inventory);
+        var inventory = UnityEngine.Object.FindObjectOfType<InventoryTabUI>();
+        var owned = _stats.OwnedItems.Keys.Select(id => _stats.Database.GetItemById(id)).FirstOrDefault(item => item != null);
+        Check(owned != null, "A modal equipment preview is available from the starter inventory");
+        inventory.ShowItemDetails(owned);
+        var details = UnityEngine.Object.FindObjectOfType<EquipmentDetailsUI>();
+        CheckModalSurface(details, theme, "Equipment Details");
+        details.Close();
+
+        inventory.ShowLoadouts();
+        var loadouts = UnityEngine.Object.FindObjectOfType<EquipmentLoadoutsUI>();
+        CheckModalSurface(loadouts, theme, "Equipment Sets");
+        loadouts.Close();
+        _ui.SwitchTab(NavTab.Training);
+    }
+
+    private static void CheckModalSurface(MonoBehaviour popup, CombatPresentation theme, string label)
+    {
+        var card = popup != null ? popup.transform.Find("Card") : null;
+        var surface = card != null ? card.GetComponent<Image>() : null;
+        Check(popup != null && popup.gameObject.activeSelf && surface != null
+            && theme != null && surface.sprite == theme.barBackground && surface.raycastTarget && surface.color.a >= 0.99f,
+            label + " has an opaque, themed dialog card that blocks pointer input behind the modal");
+    }
+
     private static void ValidateEquipmentCatalogue()
     {
         var database = AssetDatabase.LoadAssetAtPath<EquipmentDatabaseSO>(EquipmentCollectionBuilder.DatabasePath);
@@ -299,7 +413,15 @@ public static class CombatPlayValidation
     private static void ValidateGachaResults()
     {
         var gacha = UnityEngine.Object.FindObjectOfType<GachaTabUI>();
-        Check(Get<GameObject>(gacha, "_resultPanel").activeSelf, "Gacha results open");
+        var panel = Get<GameObject>(gacha, "_resultPanel");
+        Check(panel.activeSelf, "Gacha results open");
+        var theme = CombatPresentation.Current;
+        var backdrop = panel.GetComponent<Image>();
+        var card = panel.transform.Find("Card");
+        var cardImage = card != null ? card.GetComponent<Image>() : null;
+        Check(panel.GetComponent<UIPanelMotion>() != null && backdrop != null && backdrop.sprite == null
+            && backdrop.color.a >= 0.7f && cardImage != null && cardImage.sprite == theme.barBackground && cardImage.color.a >= 0.99f,
+            "Summon results use a dim full-screen backdrop and an opaque GUI Pro dialog instead of a tinted backdrop card");
         var resultCard = Get<Transform>(gacha, "_resultContainer").GetComponentInChildren<ItemCardUI>();
         var resultItem = Get<EquipmentDataSO>(resultCard, "_data");
         Check(resultCard != null
@@ -573,10 +695,118 @@ public static class CombatPlayValidation
             && _stats.OwnedItems[_milestoneLootId] == _milestoneLootCopies,
             "Viewing the milestone reward opens that exact item's Details and preserves its owned copies");
         ClickUI(Get<Button>(details, "_closeBtn"));
+        ValidateBossTraitControls();
         _stage.LoadProgress(5, 0, false);
         _ui.SwitchTab(NavTab.Party);
         _waitFrame = Time.frameCount + 4;
         _phase = Phase.Party;
+    }
+
+    private static void ValidateBossTraitControls()
+    {
+        _ui.SwitchTab(NavTab.Training);
+        var guide = UnityEngine.Object.FindObjectOfType<AdventureGuideUI>();
+        var skills = SkillManager.Instance;
+        bool automatic = skills.AutoCast;
+        skills.SetAutoCast(false);
+        _hero.ConfigureVitals(100000, _stats.DamageReduction, _stats.RageGainMultiplier);
+        _hero.Heal(_hero.MaxHp);
+        Set(_hero, "_protectionTimer", 0f);
+        foreach (int stage in new[] { 6, 7, 8 })
+        {
+            _stage.LoadProgress(stage, 15, false);
+            var expected = BossTraits.AtStage(stage);
+            var waveLabel = Get<TextMeshProUGUI>(_bossUI, "_waveProgressText");
+            Check(waveLabel.text.Contains(BossTraits.Name(expected)),
+                "The real farm header previews the next boss trait: " + expected);
+            waveLabel.ForceMeshUpdate();
+            Check(!waveLabel.isTextOverflowing, "The trait preview fits the existing wave header: " + expected);
+            ClickUI(Get<Button>(_bossUI, "_challengeBossBtn"));
+            var boss = _stage.CurrentBoss;
+            boss.InitializeStats(1000000, 10, 0);
+            boss.transform.position = BattleLane.Position(_hero.transform.position.x + 1);
+            guide.Refresh();
+            Check(boss.Trait == expected && guide.Title.Contains(BossTraits.Name(expected))
+                && guide.transform.Find("JourneyDescription").GetComponent<TextMeshProUGUI>().text == BossTraits.Hint(expected),
+                "A real challenge click starts the advertised boss and displays its counterplay: " + expected);
+            if (expected == BossTrait.Bulwark)
+            {
+                BigDouble health = boss.CurrentHp;
+                _hero.GetComponent<HeroCombat>().DealDamage(boss, 100, false, Vector2.zero);
+                Check(Math.Abs((double)(health - boss.CurrentHp) - 70) < 0.001,
+                    "The real scene Bulwark mitigates leader damage before the guard breaks");
+                BeginTraitWarning(boss);
+                int slot = Enumerable.Range(0, SkillManager.MaxSkillSlots).First(index => skills.EquippedSkills[index]?.skillType == SkillType.ThunderStrike);
+                skills.SetSkill(slot, skills.EquippedSkills[slot]);
+                Set(skills, "_castLock", 0f);
+                var skillSlot = UnityEngine.Object.FindObjectOfType<SkillBarUI>().GetComponentsInChildren<SkillSlotUI>()
+                    .Single(control => control.name == "Slot_" + slot);
+                skillSlot.SetSkill(skills.EquippedSkills[slot]);
+                ClickUI(Get<Button>(skillSlot, "_button"));
+                guide.Refresh();
+                string guideCopy = guide.transform.Find("JourneyDescription").GetComponent<TextMeshProUGUI>().text;
+                string skillCopy = UnityEngine.Object.FindObjectOfType<SkillBarUI>().transform
+                    .Find("CastFeedback").GetComponent<TextMeshProUGUI>().text;
+                Check(!boss.IsGuarded && !boss.IsWindingUp && boss.InterruptCount == 1 && guideCopy.Contains("GUARD BROKEN"),
+                    $"An actual skill pointer click interrupts Bulwark, opens its armor and explains the damage window "
+                    + $"(guarded {boss.IsGuarded}, charging {boss.IsWindingUp}, interrupts {boss.InterruptCount}, guide: '{guideCopy}', skill: '{skillCopy}')");
+            }
+            else if (expected == BossTrait.Blooddrinker)
+            {
+                boss.TakeDamage(400000, false, Vector2.zero);
+                BigDouble health = boss.CurrentHp;
+                BeginTraitWarning(boss);
+                boss.CentralizedUpdate(2, _hero.transform.position);
+                Check(Math.Abs((double)(boss.CurrentHp - health) - 50000) < 0.001 && boss.SlamHeals == 1,
+                    "A real scene Ground Slam restores five percent of Blooddrinker's maximum HP");
+                BeginTraitWarning(boss);
+                Set(_hero, "_dodgeCooldown", 0f);
+                guide.Refresh();
+                Check(guide.Title.Contains("DODGE NOW"), "Blooddrinker warnings preserve the Journey dodge action");
+                ClickUI(guide.ActionButton);
+                _hero.Tick(HeroController.DodgeDuration);
+                health = boss.CurrentHp;
+                var heroHealth = _hero.CurrentHp;
+                boss.CentralizedUpdate(2, _hero.transform.position);
+                Check(boss.CurrentHp == health && boss.SlamHeals == 1 && _hero.CurrentHp == heroHealth,
+                    "A real Dodge pointer click prevents both Blooddrinker damage and its next heal");
+                _hero.Tick(0.01f);
+            }
+            else
+            {
+                BeginTraitWarning(boss);
+                Check(Mathf.Abs(boss.WindupRemaining - 1.6f) < 0.001,
+                    "The real Ravager warning leaves the original reaction window intact");
+            }
+            typeof(BossHealthBarUI).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(_bossUI, null);
+            var name = Get<TextMeshProUGUI>(_bossUI, "_bossNameText");
+            Check(name.text.Contains(BossTraits.Name(expected)) || name.text.Contains("GROUND SLAM"),
+                "The live boss bar reports the trait or urgent Ground Slam warning: " + expected);
+            foreach (var label in _bossUI.GetComponentsInChildren<TextMeshProUGUI>().Concat(guide.GetComponentsInChildren<TextMeshProUGUI>()))
+            {
+                label.ForceMeshUpdate();
+                Check(!label.isTextOverflowing, "Boss trait guidance fits the actual HUD: " + label.name);
+            }
+            ClickUI(Get<Button>(_bossUI, "_challengeBossBtn"));
+            Check(_stage.State == StageState.FarmingMobs && ReadSceneSave().farmMode && !boss.gameObject.activeSelf,
+                "The real Retreat control clears the trait boss and saves farming: " + expected);
+        }
+        _stage.LoadProgress(10, 15, false);
+        var milestone = Get<TextMeshProUGUI>(_bossUI, "_waveProgressText");
+        milestone.ForceMeshUpdate();
+        Check(milestone.text.Contains("BLOODDRINKER") && milestone.text.Contains("EPIC GEAR") && !milestone.isTextOverflowing,
+            "The real wave preview fits both the next trait and milestone equipment reward");
+        _stats.RecalculateStats();
+        skills.SetAutoCast(automatic);
+    }
+
+    private static void BeginTraitWarning(EnemyController boss)
+    {
+        boss.transform.position = BattleLane.Position(_hero.transform.position.x + 1);
+        Set(boss, "_heavyAttackCooldown", 0f);
+        Set(boss, "_attackCooldown", 100f);
+        boss.CentralizedUpdate(0.01f, _hero.transform.position);
+        Check(boss.IsWindingUp, "A real boss trait starts its locked Ground Slam warning");
     }
 
     private static void ValidatePartyControls()

@@ -66,6 +66,41 @@ namespace BerserkIdle.UI
                 _subscribedStats.OnCurrenciesChanged += RefreshUI;
                 RefreshUI();
             }
+            PolishRows();
+        }
+
+        private void PolishRows()
+        {
+            var theme = CombatPresentation.Current;
+            if (theme == null) return;
+            Button[] buttons = { _atkUpgradeBtn, _hpUpgradeBtn, _critUpgradeBtn };
+            TextMeshProUGUI[] levels = { _atkLevelText, _hpLevelText, _critLevelText };
+            TextMeshProUGUI[] values = { _atkValueText, _hpValueText, _critValueText };
+            Sprite[] icons = { theme.attackIcon, theme.healthIcon, theme.critIcon };
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                if (buttons[i] == null) continue;
+                var row = buttons[i].transform.parent;
+                CasualUI.SurfaceImage(row.GetComponent<Image>(), true);
+                CasualUI.Icon(row, "StatIcon", icons[i], new Vector2(0.035f, 0.18f), new Vector2(0.14f, 0.82f));
+                var buttonRect = (RectTransform)buttons[i].transform;
+                buttonRect.anchorMin = new Vector2(0.7f, 0.16f); buttonRect.anchorMax = new Vector2(0.98f, 0.84f);
+                buttonRect.offsetMin = buttonRect.offsetMax = Vector2.zero;
+                SetStatLabel(levels[i], new Vector2(0.19f, 0.55f), new Vector2(0.66f, 0.88f), CasualUI.Gold);
+                SetStatLabel(values[i], new Vector2(0.19f, 0.16f), new Vector2(0.66f, 0.52f), Color.white);
+            }
+            CasualUI.Apply(transform);
+            RefreshStance();
+            RefreshAutomation();
+        }
+
+        private static void SetStatLabel(TextMeshProUGUI label, Vector2 min, Vector2 max, Color color)
+        {
+            if (label == null) return;
+            label.rectTransform.anchorMin = min; label.rectTransform.anchorMax = max;
+            label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
+            label.alignment = TextAlignmentOptions.MidlineLeft;
+            label.color = color;
         }
 
         private void Update()
@@ -135,8 +170,8 @@ namespace BerserkIdle.UI
             _automationButton.interactable = unlocked || mode != TrainingAutomationMode.Off;
             _automationLabel.text = !unlocked ? $"AUTO TRAINING\nUNLOCKS AT STAGE {TrainingAutomation.UnlockStage}"
                 : "AUTO TRAINING: " + TrainingAutomation.Name(mode);
-            _automationButton.GetComponent<Image>().color = mode == TrainingAutomationMode.Off
-                ? new Color(0.25f, 0.4f, 0.5f) : new Color(0.18f, 0.58f, 0.37f);
+            CasualUI.SetButtonTone(_automationButton, !unlocked ? ButtonTone.Disabled
+                : mode == TrainingAutomationMode.Off ? ButtonTone.Standard : ButtonTone.Success);
             if (_automationHint != null) _automationHint.text = !unlocked ? "Manual training:\nx1 / x10 / Max"
                 : mode == TrainingAutomationMode.Off ? "Tap Auto to cycle modes.\nManual: x1 / x10 / Max"
                 : "1 level / 2s while farming\nKeeps 100 gold in reserve";
@@ -271,8 +306,15 @@ namespace BerserkIdle.UI
             {
                 bool selected = i == (int)stats.SelectedStance;
                 _stanceButtons[i].interactable = ready && !selected;
-                _stanceButtons[i].GetComponent<Image>().color = selected ? new Color(0.42f, 0.32f, 0.12f) : new Color(0.23f, 0.3f, 0.42f);
-                _stanceLabels[i].color = selected ? new Color(1f, 0.85f, 0.35f) : ready ? Color.white : new Color(0.65f, 0.65f, 0.65f);
+                var image = _stanceButtons[i].GetComponent<Image>();
+                if (CombatPresentation.Current != null)
+                {
+                    image.sprite = selected ? CombatPresentation.Current.goldButton : CombatPresentation.Current.secondaryButton;
+                    image.color = Color.white;
+                }
+                else image.color = selected ? new Color(0.42f, 0.32f, 0.12f) : new Color(0.23f, 0.3f, 0.42f);
+                _stanceLabels[i].color = selected && CombatPresentation.Current != null ? CasualUI.Navy
+                    : selected ? new Color(1f, 0.85f, 0.35f) : ready ? Color.white : CasualUI.Muted;
             }
             _stanceDescription.text = "STANCE: " + profile.Description
                 + (ready ? "" : $" · Switch in {stats.StanceSwitchRemaining:F1}s");
@@ -367,7 +409,10 @@ namespace BerserkIdle.UI
             if (StatManager.Instance != null)
             {
                 if (StatManager.Instance.PurchaseUpgrades(TrainingStat.Attack, _requestedCount) > 0)
+                {
                     SaveSystem.Instance.SaveGame();
+                    BattleFeedbackUI.Show("ATTACK TRAINED");
+                }
             }
         }
 
@@ -376,7 +421,10 @@ namespace BerserkIdle.UI
             if (StatManager.Instance != null)
             {
                 if (StatManager.Instance.PurchaseUpgrades(TrainingStat.Health, _requestedCount) > 0)
+                {
                     SaveSystem.Instance.SaveGame();
+                    BattleFeedbackUI.Show("HEALTH TRAINED", false);
+                }
             }
         }
 
@@ -385,7 +433,10 @@ namespace BerserkIdle.UI
             if (StatManager.Instance != null)
             {
                 if (StatManager.Instance.PurchaseUpgrades(TrainingStat.CritRate, _requestedCount) > 0)
+                {
                     SaveSystem.Instance.SaveGame();
+                    BattleFeedbackUI.Show("CRITICAL CHANCE UP");
+                }
             }
         }
     }

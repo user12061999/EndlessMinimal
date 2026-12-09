@@ -36,7 +36,8 @@ namespace BerserkIdle.UI
             dismiss.navigation = new Navigation { mode = Navigation.Mode.None };
             dismiss.onClick.AddListener(Close);
             var panel = Area("Card", transform, 0.055f, 0.07f, 0.945f, 0.93f);
-            panel.gameObject.AddComponent<Image>().color = new Color(0.10f, 0.13f, 0.19f);
+            var panelImage = panel.gameObject.AddComponent<Image>();
+            CasualUI.ModalSurface(panelImage);
             var title = Label("Heading", panel, 0.035f, 0.95f, 0.5f, 0.99f, 30);
             title.text = "SKILL TRAINING";
             title.color = new Color(1f, 0.85f, 0.4f);
@@ -60,6 +61,7 @@ namespace BerserkIdle.UI
             }
             _hint = Label("Hint", panel, 0.035f, 0.015f, 0.97f, 0.10f, 22);
             _hint.text = "Each level adds 10% of base skill damage. Blood Rush also gains 0.5s of speed boost.\nUpgrading keeps current cooldowns and active effects. Stun duration stays the same.";
+            CasualUI.Apply(transform);
         }
 
         public void Show()
@@ -70,6 +72,7 @@ namespace BerserkIdle.UI
             transform.SetAsLastSibling();
             gameObject.SetActive(true);
             Refresh();
+            UIPanelMotion.Reveal(gameObject, true);
         }
 
         public void Close() => gameObject.SetActive(false);

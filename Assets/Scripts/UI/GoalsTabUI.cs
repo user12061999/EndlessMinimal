@@ -73,6 +73,7 @@ namespace BerserkIdle.UI
             }
             _footer = Label("GoalsFooter", transform, 0, 562, 1, 30, 19);
             _footer.alignment = TextAlignmentOptions.Center;
+            CasualUI.Apply(transform);
         }
 
         private void OnEnable()
@@ -144,7 +145,7 @@ namespace BerserkIdle.UI
                     : $"{BigNumberFormatter.Format(reward.Gold)} GOLD\n{reward.Diamonds} DIAMONDS";
                 _claim[i].interactable = ready;
                 _claim[i].GetComponentInChildren<TextMeshProUGUI>().text = complete ? "COMPLETE" : ready ? "CLAIM" : "IN PROGRESS";
-                _claim[i].GetComponent<Image>().color = ready ? new Color(0.25f, 0.7f, 0.4f) : new Color(0.3f, 0.4f, 0.55f);
+                CasualUI.SetButtonTone(_claim[i], ready ? ButtonTone.Success : ButtonTone.Disabled);
             }
             if (_feedbackTimer <= 0)
                 _footer.text = $"CLAIMED {claimed}/{ExpeditionGoals.Count * ExpeditionGoals.TierCount} · Progress carries over to the next tier.";

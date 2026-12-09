@@ -149,6 +149,8 @@ namespace BerserkIdle.UI
 
         private void UpdateAutoVisual(bool isAuto)
         {
+            if (_autoToggleBtn != null)
+                CasualUI.SetButtonTone(_autoToggleBtn, isAuto ? ButtonTone.Success : ButtonTone.Standard);
             if (_autoStatusBg != null)
             {
                 _autoStatusBg.color = isAuto ? _autoOnColor : _autoOffColor;

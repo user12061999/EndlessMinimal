@@ -41,7 +41,8 @@ namespace BerserkIdle.UI
             dismiss.navigation = new Navigation { mode = Navigation.Mode.None };
             dismiss.onClick.AddListener(Close);
             var panel = Area("Card", transform, 0.055f, 0.10f, 0.945f, 0.90f);
-            panel.gameObject.AddComponent<Image>().color = new Color(0.10f, 0.13f, 0.19f);
+            var panelImage = panel.gameObject.AddComponent<Image>();
+            CasualUI.ModalSurface(panelImage);
             _heading = Label("Heading", panel, 0.035f, 0.94f, 0.77f, 0.99f, 30);
             _heading.color = new Color(1f, 0.85f, 0.4f);
             Button("Close", panel, 0.80f, 0.945f, 0.97f, 0.99f, "CLOSE").onClick.AddListener(Close);
@@ -95,6 +96,7 @@ namespace BerserkIdle.UI
             _claim.onClick.AddListener(Claim);
             _follow = Button("Follow", panel, 0.52f, 0.025f, 0.965f, 0.10f, "CONTINUE");
             _follow.onClick.AddListener(Follow);
+            CasualUI.Apply(transform);
         }
 
         public void Show()
@@ -103,6 +105,7 @@ namespace BerserkIdle.UI
             transform.SetAsLastSibling();
             gameObject.SetActive(true);
             Refresh();
+            UIPanelMotion.Reveal(gameObject, true);
             FocusCurrent();
         }
 
@@ -150,9 +153,11 @@ namespace BerserkIdle.UI
             _summary.text = complete ? "JOURNEY COMPLETE · Keep exploring and collecting milestone equipment."
                 : $"NEXT: {AdventurePath.Title(claimed)}\n{AdventurePath.Instruction(claimed)}";
             _claim.interactable = _stats.CanClaimAdventure;
+            CasualUI.SetButtonTone(_claim, _stats.CanClaimAdventure ? ButtonTone.Success : ButtonTone.Disabled);
             _claim.GetComponentInChildren<TextMeshProUGUI>().text = complete ? "ALL REWARDS CLAIMED"
                 : _stats.CanClaimAdventure ? "CLAIM REWARD" : "OBJECTIVE IN PROGRESS";
             _follow.interactable = !complete;
+            CasualUI.SetButtonTone(_follow, complete ? ButtonTone.Disabled : ButtonTone.Primary);
             _follow.GetComponentInChildren<TextMeshProUGUI>().text = complete ? "JOURNEY COMPLETE" : AdventureNavigation.Label(claimed);
             if (_displayedClaim != claimed)
             {

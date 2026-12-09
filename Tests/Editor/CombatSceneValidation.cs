@@ -43,16 +43,20 @@ public static class CombatSceneValidation
             var runtimeSkillTraining = new GameObject("SkillTrainingPopup", typeof(RectTransform), typeof(SkillTrainingUI));
             var runtimeSkillTrainingButton = new GameObject("SkillTraining", typeof(RectTransform));
             runtimeSkillTrainingButton.transform.SetParent(UnityEngine.Object.FindObjectOfType<TrainingTabUI>().transform, false);
-            var effectOwner = new GameObject("Saved Effects", typeof(SkillVisuals));
+            var effectOwner = new GameObject("Saved Effects", typeof(SkillVisuals), typeof(CombatEffects));
             var runtimePulse = new GameObject("Skill Pulse 0", typeof(LineRenderer));
             runtimePulse.transform.SetParent(effectOwner.transform, false);
+            var runtimeEpic = new GameObject("EpicFX_Hit", typeof(ParticleSystem));
+            runtimeEpic.transform.SetParent(effectOwner.transform, false);
+            var runtimeFeedback = new GameObject("BattleFeedback", typeof(RectTransform), typeof(BattleFeedbackUI));
             var oldGhost = new GameObject("GhostFrame", typeof(SpriteRenderer));
             int removed = CombatDemoSetup.Prepare(scene);
             if (runtimeCompanion != null || runtimePartyPanel != null || runtimePartyTab != null || runtimeGoalsPanel != null
                 || runtimeGoalsTab != null || runtimeItemDetails != null || runtimeLoadouts != null || runtimeLoadoutsButton != null
                 || runtimeGuide != null || runtimeJournal != null || runtimeAuto != null || runtimeSkillTraining != null || runtimeSkillTrainingButton != null
-                || runtimeSearchControls.Any(control => control != null) || runtimePulse != null || oldGhost != null || removed < 20)
-                throw new Exception("Scene preparation must remove saved runtime companions, formation/goals controls, skill pulses and afterimages.");
+                || runtimeSearchControls.Any(control => control != null) || runtimePulse != null || runtimeEpic != null || runtimeFeedback != null
+                || oldGhost != null || removed < 22)
+                throw new Exception("Scene preparation must remove saved runtime companions, formation/goals controls, particles, feedback, skill pulses and afterimages.");
             if (effectOwner == null) throw new Exception("Cleaning skill pulses must preserve their owning gameplay object.");
             UnityEngine.Object.DestroyImmediate(effectOwner);
             int secondPass = CombatDemoSetup.Prepare(scene);

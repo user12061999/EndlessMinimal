@@ -119,6 +119,7 @@ namespace BerserkIdle.Combat
             {
                 if (_hero.CurrentHp >= _hero.MaxHp) return;
                 _hero.Heal(_hero.MaxHp * Companions.HealingFraction(level));
+                if (Application.isPlaying) CombatEffects.Emit(BerserkIdle.UI.CombatEffect.Heal, (Vector2)_hero.transform.position + Vector2.up * 0.5f);
                 _visuals?.PlayBurst(_hero.transform.position, 1f, Companions.Color(_role));
             }
             else

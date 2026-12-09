@@ -39,6 +39,15 @@ namespace BerserkIdle.Combat
         private int _comboHits;
         private float _comboTimer;
         private float _finisherFeedbackTimer;
+        private float _counterattackTimer;
+        public const float CounterattackDuration = 4f;
+        public const float CounterattackMultiplier = 1.5f;
+        public float CounterattackRemaining => _counterattackTimer;
+        internal void GrantDodgeCounterattack()
+        {
+            _counterattackTimer = CounterattackDuration;
+            OnComboChanged?.Invoke();
+        }
         public int ComboHits => _comboHits;
         public int FinisherEvery => Mathf.Max(2, _finisherEvery);
         public float ComboTimeRemaining => _comboTimer;
@@ -107,6 +116,11 @@ namespace BerserkIdle.Combat
         public void TickCooldown(float deltaTime)
         {
             deltaTime = Mathf.Max(0f, deltaTime);
+            if (_counterattackTimer > 0f)
+            {
+                _counterattackTimer = Mathf.Max(0f, _counterattackTimer - deltaTime);
+                if (_counterattackTimer == 0f) OnComboChanged?.Invoke();
+            }
             if (_attackCooldown > 0f)
             {
                 _attackCooldown -= deltaTime;
@@ -114,7 +128,7 @@ namespace BerserkIdle.Combat
             if (_comboTimer > 0f)
             {
                 _comboTimer = Mathf.Max(0f, _comboTimer - deltaTime);
-                if (_comboTimer == 0f) ResetCombo();
+                if (_comboTimer == 0f) ResetCombo(false);
             }
             if (_finisherFeedbackTimer > 0f)
             {
@@ -123,9 +137,10 @@ namespace BerserkIdle.Combat
             }
         }
 
-        public void ResetCombo()
+        public void ResetCombo(bool clearCounterattack = true)
         {
             _comboHits = 0;
+            if (clearCounterattack) _counterattackTimer = 0f;
             _comboTimer = _finisherFeedbackTimer = 0f;
             OnComboChanged?.Invoke();
         }
@@ -165,6 +180,8 @@ namespace BerserkIdle.Combat
             float totalCritChance = Mathf.Clamp01(_baseCritChance + critBonus + (isBerserk ? 0.35f : 0f));
             BigDouble currentAtk = isBerserk ? _baseAtk * 1.5f : _baseAtk;
             if (finisher) currentAtk *= _finisherDamageMultiplier;
+            bool counterattack = _counterattackTimer > 0f;
+            if (counterattack) currentAtk *= CounterattackMultiplier;
 
             for (int i = 0; i < hitCount; i++)
             {
@@ -192,9 +209,15 @@ namespace BerserkIdle.Combat
                 }
             }
 
-            if (actualHits == 0) ResetCombo();
+            if (actualHits == 0) ResetCombo(false);
             else
             {
+                if (counterattack) _counterattackTimer = 0f;
+                if (Application.isPlaying)
+                {
+                    CombatEffects.Emit(BerserkIdle.UI.CombatEffect.Dodge, heroPos + facingDir * 0.9f + Vector2.up * 0.65f, finisher || counterattack ? 1.4f : 0.8f);
+                    if (counterattack) BerserkIdle.UI.BattleFeedbackUI.Show("COUNTERSTRIKE +50%", false);
+                }
                 _comboHits = finisher ? 0 : _comboHits + 1;
                 _comboTimer = finisher ? 0f : _comboWindow;
                 if (finisher)

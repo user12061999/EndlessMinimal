@@ -67,6 +67,10 @@ namespace BerserkIdle.UI
             if (scaler != null && scaler.uiScaleMode == CanvasScaler.ScaleMode.ScaleWithScreenSize)
                 scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
             EnsureRuntimeTabs();
+            var feedback = new GameObject("BattleFeedback", typeof(RectTransform));
+            feedback.layer = gameObject.layer;
+            feedback.transform.SetParent(transform, false);
+            feedback.AddComponent<BattleFeedbackUI>();
 
             if (_tabTrainingBtn != null) _tabTrainingBtn.onClick.AddListener(() => SwitchTab(NavTab.Training));
             if (_tabInventoryBtn != null) _tabInventoryBtn.onClick.AddListener(() => SwitchTab(NavTab.Inventory));
@@ -78,6 +82,7 @@ namespace BerserkIdle.UI
             _subscribedStats = StatManager.Instance;
             _subscribedStats.OnGoalsChanged += RefreshGoalBadge;
             RefreshGoalBadge();
+            CasualUI.Apply(transform);
             SwitchTab(NavTab.Training);
         }
 
@@ -159,6 +164,7 @@ namespace BerserkIdle.UI
 
         public void SwitchTab(NavTab tab)
         {
+            bool changed = _currentTab != tab;
             _currentTab = tab;
 
             if (_trainingPanel != null) _trainingPanel.SetActive(tab == NavTab.Training);
@@ -172,11 +178,26 @@ namespace BerserkIdle.UI
             UpdateTabButtonVisual(_tabGachaBtn, tab == NavTab.Gacha);
             UpdateTabButtonVisual(_tabPartyBtn, tab == NavTab.Party);
             UpdateTabButtonVisual(_tabGoalsBtn, tab == NavTab.Goals);
+            if (changed)
+            {
+                GameObject panel = tab == NavTab.Training ? _trainingPanel : tab == NavTab.Inventory ? _inventoryPanel
+                    : tab == NavTab.Gacha ? _gachaPanel : tab == NavTab.Party ? _partyPanel : _goalsPanel;
+                UIPanelMotion.Reveal(panel);
+                // Styling newly created controls must retain the selected tab's appearance.
+                Button[] tabs = { _tabTrainingBtn, _tabInventoryBtn, _tabGachaBtn, _tabPartyBtn, _tabGoalsBtn };
+                for (int i = 0; i < tabs.Length; i++) CasualUI.Navigation(tabs[i], i, i == (int)tab);
+            }
         }
 
         private void UpdateTabButtonVisual(Button btn, bool isActive)
         {
             if (btn == null) return;
+            if (CombatPresentation.Current != null)
+            {
+                int index = btn == _tabTrainingBtn ? 0 : btn == _tabInventoryBtn ? 1 : btn == _tabGachaBtn ? 2 : btn == _tabPartyBtn ? 3 : 4;
+                CasualUI.Navigation(btn, index, isActive);
+                return;
+            }
             var img = btn.GetComponent<Image>();
             if (img != null)
             {

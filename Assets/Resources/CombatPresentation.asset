@@ -1,0 +1,70 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d31bf5c77c024d9bb288fb6f12576293, type: 3}
+  m_Name: CombatPresentation
+  m_EditorClassIdentifier: 
+  panel: {fileID: 21300000, guid: f7c5d8e142c9f4c7592b2bb7d4d18ad5, type: 3}
+  card: {fileID: 21300000, guid: 97af439d5b4004d96b2dadfe95b1b414, type: 3}
+  button: {fileID: 21300000, guid: 6bbcba4e267be464998897741b81d508, type: 3}
+  secondaryButton: {fileID: 21300000, guid: f87d9d25262734d879c2da72faf95bf2, type: 3}
+  goldButton: {fileID: 21300000, guid: 804461bef59b141dba258fc997c8ca15, type: 3}
+  successButton: {fileID: 21300000, guid: cb37917483ee24fea8fab306393441e5, type: 3}
+  dangerButton: {fileID: 21300000, guid: 681db73f19fb24efe843aad713eccb43, type: 3}
+  iconFrame: {fileID: 21300000, guid: 35d7e6588f1f34db1b9a5e62f4efdf77, type: 3}
+  barBackground: {fileID: 21300000, guid: ae9f55855d9b54bcd943f6d9c50c6bab, type: 3}
+  barFill: {fileID: 21300000, guid: b56ea96c066ae4d5da4d337c2d774d47, type: 3}
+  goldIcon: {fileID: 21300000, guid: a2d182d089d464f20a7d6bcb45c8c60c, type: 3}
+  diamondIcon: {fileID: 21300000, guid: 0a726717a1c004fad811f62c6e5503cf, type: 3}
+  attackIcon: {fileID: 21300000, guid: 1a62a92f3752e4aba801604f6a85b82e, type: 3}
+  healthIcon: {fileID: 21300000, guid: 21cb8c775421e4096915fe18192a6f63, type: 3}
+  critIcon: {fileID: 21300000, guid: b23bdf5663df14a32965923ccac3f24c, type: 3}
+  chestIcon: {fileID: 21300000, guid: f86792ca2052e44fb82023e8b8d3b4c2, type: 3}
+  navigationIcons:
+  - {fileID: 21300000, guid: c3884a9879c874bc782aeb738af9958f, type: 3}
+  - {fileID: 21300000, guid: 78662ffa8d2d64e05aa101893f6a593b, type: 3}
+  - {fileID: 21300000, guid: 1e490602871874736baf9179df2e89ad, type: 3}
+  - {fileID: 21300000, guid: fd58669eaba7f4da6a013006a932ecc1, type: 3}
+  - {fileID: 21300000, guid: 8e333f6ecff994e9199531f9f8f8adff, type: 3}
+  skillIcons:
+  - {fileID: 21300000, guid: 9bc2c99fae71f42b0ad462fbe2bff730, type: 3}
+  - {fileID: 21300000, guid: dfc9a525fbb2c432287a50678b1eb0b3, type: 3}
+  - {fileID: 21300000, guid: c09fa0cc6f04a4491abeae75936a3ad7, type: 3}
+  - {fileID: 21300000, guid: cf7c0d7b5cc9c48e8bbe436516401e61, type: 3}
+  - {fileID: 21300000, guid: 18231ff48b4314455879e6049bee3de9, type: 3}
+  - {fileID: 21300000, guid: 5290afb7163ad4b3d9211916c5266ccf, type: 3}
+  headingFont: {fileID: 11400000, guid: c1482dbce654844b9ba1c753cbea5d80, type: 2}
+  effects:
+  - {fileID: 151244, guid: 8368975de5593844bbfaf74e342fb326, type: 3}
+  - {fileID: 157776, guid: 82bf03917e16d3d4cad30518cca28308, type: 3}
+  - {fileID: 1467648916482132, guid: 4dbdb784e0af38849b77a4985b387e73, type: 3}
+  - {fileID: 167788, guid: 76d4aad90bac27a4588a3efc2f93d6f2, type: 3}
+  - {fileID: 2837609728858217907, guid: 30538aa757d5768459b127b9b70d4362, type: 3}
+  - {fileID: 168184, guid: 180d4a3d5c8abd7498e720402060634f, type: 3}
+  - {fileID: 160732, guid: 3f24890ac1bb9c3479010e00034eec61, type: 3}
+  - {fileID: 168694, guid: 9e4fad450282ac64daeb20efbc2b9dfb, type: 3}
+  - {fileID: 115466, guid: 1342eed2661c76f43af6fbb613df9de1, type: 3}
+  - {fileID: 157776, guid: 82bf03917e16d3d4cad30518cca28308, type: 3}
+  - {fileID: 1576508625749478, guid: a619fc9eccbe6d242a5a7f82bbb584be, type: 3}
+  - {fileID: 1996017431227444, guid: 58ac3aada3d952a4ebf80c7fb5c94f0a, type: 3}
+  effectScales:
+  - 0.38
+  - 0.55
+  - 0.7
+  - 0.6
+  - 0.55
+  - 0.55
+  - 0.7
+  - 0.65
+  - 0.45
+  - 1.1
+  - 0.7
+  - 0.5

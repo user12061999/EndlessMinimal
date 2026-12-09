@@ -62,6 +62,7 @@ namespace BerserkIdle.UI
             _actionLabel.enableAutoSizing = true;
             _actionLabel.alignment = TextAlignmentOptions.Center;
             _actionLabel.raycastTarget = false;
+            CasualUI.Apply(transform);
         }
 
         private void Start()
@@ -90,7 +91,8 @@ namespace BerserkIdle.UI
             }
             if (_stage.State == StageState.BossFight)
             {
-                bool charging = _stage.CurrentBoss != null && _stage.CurrentBoss.IsWindingUp;
+                var boss = _stage.CurrentBoss;
+                bool charging = boss != null && boss.IsWindingUp;
                 var skills = SkillManager.Instance;
                 bool manual = skills != null && !skills.AutoCast;
                 if (charging && _hero != null && _hero.IsDodging)
@@ -109,8 +111,19 @@ namespace BerserkIdle.UI
                         $"DODGE\n{_hero.DodgeRemaining:F1}s", GuideAction.None);
                     return;
                 }
-                Show(charging ? "BOSS IS CHARGING" : "BOSS FIGHT", charging
+                bool hasTrait = boss != null && boss.Trait != BossTrait.None;
+                var combat = _hero != null ? _hero.GetComponent<HeroCombat>() : null;
+                if (!charging && combat != null && combat.CounterattackRemaining > 0f)
+                {
+                    Show("DODGE SUCCESS · COUNTER READY", "Your next sword strike deals +50% damage. Close in before the 4s window ends.",
+                        manual ? "AUTO SKILLS" : "COUNTER READY", manual ? GuideAction.AutoSkills : GuideAction.None);
+                    return;
+                }
+                Show(charging ? "BOSS IS CHARGING" : hasTrait ? "BOSS FIGHT · " + BossTraits.Name(boss.Trait) : "BOSS FIGHT", charging
                     ? "Use Thunder Strike or Berserk Roar to interrupt; stay outside the red area."
+                    : hasTrait && boss.Trait == BossTrait.Bulwark && boss.GuardBreakRemaining > 0f
+                    ? $"GUARD BROKEN · {boss.GuardBreakRemaining:F1}s. Use damage skills before its armor returns."
+                    : hasTrait ? BossTraits.Hint(boss.Trait)
                     : $"Win within {_stage.BossTimeRemaining:F1}s, or retreat to prepare your build.",
                     manual ? "AUTO SKILLS" : "FIGHTING", manual ? GuideAction.AutoSkills : GuideAction.None);
                 return;
@@ -146,7 +159,9 @@ namespace BerserkIdle.UI
             }
             if (_stage.IsBossReady && !_stage.AutoChallengeBoss)
             {
-                Show("BOSS READY · FARM MODE", "Challenge once, or resume automatic stage progression.", "CHALLENGE", GuideAction.Challenge);
+                var trait = BossTraits.AtStage(_stage.CurrentStage);
+                Show(trait == BossTrait.None ? "BOSS READY · FARM MODE" : "BOSS READY · " + BossTraits.Name(trait),
+                    trait == BossTrait.None ? "Challenge once, or resume automatic stage progression." : BossTraits.Hint(trait), "CHALLENGE", GuideAction.Challenge);
                 return;
             }
             int step = _stats.AdventureClaims;

@@ -70,6 +70,8 @@ namespace BerserkIdle.Combat
         private float _dodgeTargetX;
         private EnemyController _dodgedBoss;
         private uint _dodgedBossVersion;
+        private int _dodgeStartingImpacts;
+        public event Action OnDodgeCounterattackReady;
         public float DodgeRemaining => Mathf.Max(0f, _dodgeCooldown);
         public bool IsDodging => _dodgeMoveTimer > 0f || (_dodgedBoss != null && _dodgedBoss.SpawnVersion == _dodgedBossVersion
             && !_dodgedBoss.IsDead && _dodgedBoss.gameObject.activeInHierarchy && _dodgedBoss.IsWindingUp);
@@ -90,6 +92,7 @@ namespace BerserkIdle.Combat
             EnsureInitialized();
             _dodgedBoss = StageManager.Instance.CurrentBoss;
             _dodgedBossVersion = _dodgedBoss.SpawnVersion;
+            _dodgeStartingImpacts = _dodgedBoss.HeavyAttacksExecuted;
             _dodgeTargetX = Mathf.Min(transform.position.x - 3.4f,
                 _dodgedBoss.HeavyAttackCenter.x - EnemyController.HeavyAttackRadius - 0.55f);
             _dodgeCooldown = DodgeCooldown;
@@ -100,6 +103,7 @@ namespace BerserkIdle.Combat
             _combat.ResetCombo();
             _currentState = HeroState.Dodge;
             if (_ghostTrail != null) _ghostTrail.IsEmitting = true;
+            if (Application.isPlaying) CombatEffects.Emit(BerserkIdle.UI.CombatEffect.Dodge, (Vector2)transform.position + Vector2.up * 0.45f);
             return true;
         }
 
@@ -270,7 +274,15 @@ namespace BerserkIdle.Combat
                     UpdateAnimator();
                     return;
                 }
-                else CancelDodge();
+                else
+                {
+                    if (_dodgedBoss.HeavyAttacksExecuted > _dodgeStartingImpacts && !_dodgedBoss.LastHeavyAttackHitHero)
+                    {
+                        _combat.GrantDodgeCounterattack();
+                        OnDodgeCounterattackReady?.Invoke();
+                    }
+                    CancelDodge();
+                }
             }
             UpdateCombatLoop(dt);
             UpdateAnimator();

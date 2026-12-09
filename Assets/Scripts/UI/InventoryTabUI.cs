@@ -258,6 +258,7 @@ namespace BerserkIdle.UI
             EnsureQualityFilter();
             EnsureLoadoutsButton();
             EnsureSearchControls();
+            CasualUI.Apply(transform);
         }
 
         private void EnsureSearchControls()

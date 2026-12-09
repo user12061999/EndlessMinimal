@@ -11,14 +11,20 @@ A 2D side-scrolling idle combat game with left-to-right progression inspired by 
 
 Use **Berserk Idle → Prepare Combat Demo** to rebuild the battlefield, configure the camera, and reconnect UI references when needed. Save the scene after using this tool.
 
+UI sprites, fonts and combat particle prefabs are configured in `Assets/Resources/CombatPresentation.asset`. **Berserk Idle → Rebuild Combat Presentation** restores these references from the imported GUI Pro and Epic Toon packs.
+
+Use **Berserk Idle → Capture GUI Pro Screenshots** from Edit Mode to save eight **1080×1920** PNGs covering combat, the stage-six boss, Skill Training, Journey, Equipment Details, Gear Sets, summon results and offline rewards. Each run creates a dated folder under `Captures`, uses a temporary save, runs while the Editor is in the background and waits for UI transitions to finish before rendering. It returns to Edit Mode when complete. The same capture can run in an isolated project with `-batchmode -force-d3d11 -executeMethod BerserkIdle.Editor.GUIProUICapture.Run`; batch mode exits successfully only after all eight images are written.
+
 ## Current features
 
 - The hero automatically advances, finds targets, dashes, and deals area damage; enemies spawn ahead and line up to fight.
 - Parallax sky, mountain, forest, and ground layers scroll behind a camera that follows horizontally.
 - Dash afterimages use a bounded pool, preserve their captured poses, and are cleaned up when the scene unloads.
 - Rage, Berserk, four-hit combos, and finishers that expose enemies to extra damage.
+- GUI Pro panels and icons, animated button presses and dialogs, and pooled Epic Toon combat effects with a shared limit of 24 active instances.
 - Monster farming, Auto Boss, stage progression, enraged bosses, and Ground Slam attacks that can be interrupted with stuns.
-- Manual Ground Slam dodging through Journey: backstep beyond the warning, hold until impact, and resume combat automatically, with a six-second cooldown.
+- Boss traits rotate from stage 6: Bulwark armor breaks during stuns or finisher exposure, Blooddrinker heals only when Ground Slam causes damage, and Ravager attacks faster with shorter Slam recovery. The wave header previews each trait and Journey explains how to counter it.
+- Manual Ground Slam dodging through Journey: backstep beyond the warning, hold until impact, and resume combat automatically. A successful dodge arms a four-second +50% counterstrike for the next landed sword hit, with a six-second dodge cooldown.
 - A 22-step Journey guides training, recruitment, equipment, skill mastery and first clears through boss 100, with one-time rewards and direct navigation.
 - A scrollable Journey journal in Goals shows claimed, current and future objectives, rewards, and direct actions for skills and saved equipment sets.
 - Boss defeat recovery remembers the failed build, recommends ATK or HP improvements, and offers an explicit return to Auto Boss after preparation.
@@ -58,12 +64,12 @@ See [GAMEPLAY.md](GAMEPLAY.md) for detailed mechanics and validation instruction
 
 Run validation in **a project copy with a distinct `productName`** to keep test data separate from player progress. Copy the C# files from `Tests/Editor` into the copy's `Assets/Editor` folder, then run Unity in batch mode using the entry points listed in [GAMEPLAY.md](GAMEPLAY.md).
 
-On Windows, use the following command with the path to an existing validation copy. The script synchronizes assets, prepares the scene, runs seventeen validation suites, and adds a build when `-Build` is supplied:
+On Windows, use the following command with the path to an existing validation copy. The script synchronizes assets, prepares the scene, runs eighteen validation suites, and adds a build when `-Build` is supplied:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Tests\Editor\RunGameplayChecks.ps1 -ValidationRoot 'D:\UnityValidation\Minimal' -Build
 ```
 
-The eighteen validation steps cover companion recruitment, bulk training and formation synergies, region transitions, goal and Journey rewards, defeat recovery and retreats, automatic training, milestone boss loot, manual boss dodging, saved equipment sets, skill training, equipment enhancement and save migration, weapon qualities and automatic catalogue expansion, equipment search and combined filters, **600 seconds of simulated play**, **1080×1920** screenshots, and a **Windows x64** build.
+The nineteen validation steps cover companion recruitment, bulk training and formation synergies, boss traits and their counterplay, region transitions, goal and Journey rewards, defeat recovery and retreats, automatic training, milestone boss loot, manual boss dodging, saved equipment sets, skill training, equipment enhancement and save migration, weapon qualities and automatic catalogue expansion, equipment search and combined filters, **600 seconds of simulated play**, **1080×1920** screenshots, and a **Windows x64** build.
 
 Unity caches, logs, builds, and machine-specific settings are excluded by `.gitignore`. Unity regenerates its caches when the project opens.

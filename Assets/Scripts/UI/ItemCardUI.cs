@@ -26,6 +26,7 @@ namespace BerserkIdle.UI
         private Button _detailsBtn;
         private float _lastMainCardWidth = -1f;
         private Vector2 _lastRewardCardSize = new Vector2(-1f, -1f);
+        private bool _presentationApplied;
 
         private static string SlotName(EquipmentSlot slot)
         {
@@ -176,6 +177,14 @@ namespace BerserkIdle.UI
             {
                 _btnText.text = _isGachaResult ? "EQUIP NOW" : isEquipped ? "Unequip" : "Equip";
             }
+            if (!_presentationApplied && CombatPresentation.Current != null)
+            {
+                _presentationApplied = true;
+                CasualUI.Apply(transform);
+                if (_rarityBorder != null) CasualUI.SurfaceImage(_rarityBorder, true);
+            }
+            if (CombatPresentation.Current != null && _rarityBorder != null)
+                _rarityBorder.color = Color.Lerp(Color.white, EquipmentDataSO.GetRarityColor(data.rarity), 0.24f);
         }
 
         private void ConfigureGachaResultLayout()
@@ -186,15 +195,14 @@ namespace BerserkIdle.UI
             if ((size - _lastRewardCardSize).sqrMagnitude < 1f) return;
             _lastRewardCardSize = size;
 
-            SetCardChildLayout(_nameText != null ? _nameText.rectTransform : null,
-                new Vector2(0.6f, 0.86f), new Vector2(size.x * 0.72f, size.y * 0.22f));
-            SetCardChildLayout(_statText != null ? _statText.rectTransform : null,
-                new Vector2(0.6f, 0.51f), new Vector2(size.x * 0.72f, size.y * 0.43f));
-            float iconSize = Mathf.Min(76f, size.x * 0.19f);
-            SetCardChildLayout(_icon != null ? _icon.rectTransform : null,
-                new Vector2(0.13f, 0.6f), new Vector2(iconSize, iconSize));
-            SetCardChildLayout(_equipBtn != null ? _equipBtn.transform as RectTransform : null,
-                new Vector2(0.5f, 0.12f), new Vector2(Mathf.Min(190f, size.x * 0.56f), 40f));
+            SetCardChildArea(_nameText != null ? _nameText.rectTransform : null,
+                new Vector2(0.24f, 0.75f), new Vector2(0.96f, 0.97f));
+            SetCardChildArea(_statText != null ? _statText.rectTransform : null,
+                new Vector2(0.24f, 0.295f), new Vector2(0.96f, 0.725f));
+            SetCardChildArea(_icon != null ? _icon.rectTransform : null,
+                new Vector2(0.035f, 0.45f), new Vector2(0.225f, 0.75f));
+            SetCardChildArea(_equipBtn != null ? _equipBtn.transform as RectTransform : null,
+                new Vector2(0.22f, 0.035f), new Vector2(0.78f, 0.205f));
         }
 
         private void ConfigureInventoryCardLayout()
@@ -263,6 +271,14 @@ namespace BerserkIdle.UI
             rect.pivot = new Vector2(0.5f, 0.5f);
             rect.anchoredPosition = Vector2.zero;
             rect.sizeDelta = size;
+        }
+
+        private static void SetCardChildArea(RectTransform rect, Vector2 min, Vector2 max)
+        {
+            if (rect == null) return;
+            rect.anchorMin = min;
+            rect.anchorMax = max;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
         }
 
         private void ConfigureButtonTextLayout()

@@ -43,6 +43,7 @@ namespace BerserkIdle.Editor
 
             Undo.SetCurrentGroupName("Prepare Combat Demo");
             EquipmentCollectionBuilder.EnsureCollection();
+            CombatPresentationBuilder.Ensure();
             CompanionBuilder.EnsurePrefabs();
             ConfigureUIFont();
             int removed = RemoveRuntimeObjects(scene);
@@ -486,8 +487,11 @@ namespace BerserkIdle.Editor
                     && tr.parent != null && tr.parent.GetComponent<InventoryTabUI>() != null;
                 bool skillPulse = tr.name.StartsWith("Skill Pulse ", StringComparison.Ordinal) && tr.parent != null
                     && tr.parent.GetComponent<SkillVisuals>() != null && tr.GetComponent<LineRenderer>() != null;
+                bool combatEffect = tr.name.StartsWith("EpicFX_", StringComparison.Ordinal) && tr.parent != null
+                    && tr.parent.GetComponent<CombatEffects>() != null;
+                bool battleFeedback = tr.GetComponent<BattleFeedbackUI>() != null;
                 bool oldGhost = tr.name == "GhostFrame" && tr.parent == null && tr.GetComponent<SpriteRenderer>() != null;
-                if (poolRoot || clone || partyPanel || partyTab || goalsPanel || goalsTab || itemDetails || equipmentLoadouts || loadoutsButton || adventureGuide || adventureJournal || automaticTraining || skillTraining || qualityFilter || inventorySearch || skillPulse || oldGhost) candidates.Add(tr.gameObject);
+                if (poolRoot || clone || partyPanel || partyTab || goalsPanel || goalsTab || itemDetails || equipmentLoadouts || loadoutsButton || adventureGuide || adventureJournal || automaticTraining || skillTraining || qualityFilter || inventorySearch || skillPulse || combatEffect || battleFeedback || oldGhost) candidates.Add(tr.gameObject);
             }
             var roots = new List<GameObject>();
             foreach (var candidate in candidates)

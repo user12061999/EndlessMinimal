@@ -69,6 +69,29 @@ public static class DodgeValidation
             _hero.Tick(0.1f);
             Check(!_hero.IsDodging && _hero.transform.position.x > safeX,
                 "The hero resumes the automatic combat loop after impact");
+            var combat = _hero.GetComponent<HeroCombat>();
+            Check(combat.CounterattackRemaining == HeroCombat.CounterattackDuration,
+                "Avoiding an actual impact arms a four-second counterattack window");
+            combat.ConfigureStats(10, 0, 1.5f, 1, 1, 0);
+            boss.InitializeStats(10000, 1, 0);
+            boss.transform.position = BattleLane.Position(_hero.transform.position.x + 10);
+            Check(combat.ExecuteCleave(Vector2.right, false, 0, out _) == 0
+                && combat.CounterattackRemaining > 0,
+                "A sword swing that misses preserves the counterattack for the next actual hit");
+            boss.transform.position = BattleLane.Position(_hero.transform.position.x + 1);
+            BigDouble targetHp = boss.CurrentHp;
+            combat.DealDamage(boss, 10, false, Vector2.zero);
+            Check(Math.Abs((double)(targetHp - boss.CurrentHp) - 10) < 0.001 && combat.CounterattackRemaining > 0,
+                "Direct skill-style damage neither consumes nor benefits from a sword counterattack");
+            targetHp = boss.CurrentHp;
+            Check(combat.ExecuteCleave(Vector2.right, false, 0, out _) == 1
+                && Math.Abs((double)(targetHp - boss.CurrentHp) - 15) < 0.001 && combat.CounterattackRemaining == 0,
+                "The next actual sword hit deals fifty percent more damage and consumes the bonus once");
+            boss.transform.position = BattleLane.Position(_hero.transform.position.x + 1);
+            targetHp = boss.CurrentHp;
+            combat.ExecuteCleave(Vector2.right, false, 0, out _);
+            Check(Math.Abs((double)(targetHp - boss.CurrentHp) - 10) < 0.001,
+                "Repeated sword attacks cannot retain the consumed counterattack bonus");
             boss = StartBoss();
             BeginHeavy(boss);
             float remaining = _hero.DodgeRemaining;
@@ -82,6 +105,30 @@ public static class DodgeValidation
             _hero.Tick(0.01f);
             Check(!_hero.IsDodging && _hero.DodgeRemaining > 0,
                 "Retreat cancels the movement/hold state while retaining the cooldown");
+            Check(combat.CounterattackRemaining == 0, "Retreat cannot grant a counterattack without a real impact");
+            _hero.Tick(HeroController.DodgeCooldown);
+            boss = StartBoss();
+            BeginHeavy(boss);
+            Check(_hero.TryDodge(), "A real warning allows another dodge before testing interruptions");
+            _hero.Tick(HeroController.DodgeDuration);
+            boss.Stun(2);
+            _hero.Tick(0.01f);
+            Check(combat.CounterattackRemaining == 0, "An interrupted warning cannot award a successful-impact counterattack");
+            _hero.Tick(HeroController.DodgeCooldown);
+            boss = StartBoss();
+            BeginHeavy(boss);
+            _hero.TryDodge();
+            _hero.Tick(HeroController.DodgeDuration);
+            boss.CentralizedUpdate(2, _hero.transform.position);
+            _hero.Tick(0.01f);
+            Check(combat.CounterattackRemaining > 0, "A later real avoided impact earns its own counterattack");
+            Set(combat, "_comboHits", 1);
+            Set(combat, "_comboTimer", 0.1f);
+            combat.TickCooldown(0.2f);
+            Check(combat.ComboHits == 0 && combat.CounterattackRemaining > 0,
+                "Combo expiry cannot erase the independent four-second counterattack window");
+            combat.TickCooldown(HeroCombat.CounterattackDuration + 0.01f);
+            Check(combat.CounterattackRemaining == 0, "An unused counterattack expires after four seconds");
             _hero.Tick(HeroController.DodgeCooldown);
             boss = StartBoss();
             BeginHeavy(boss);
@@ -95,7 +142,7 @@ public static class DodgeValidation
             Call(_hero, "Respawn");
             Check(!_hero.CanDodge && _hero.DodgeRemaining > 0, "Respawning does not reset dodge or create a warning to evade");
             save.DeleteSave();
-            Debug.Log($"DODGE VALIDATION PASSED: {_assertions} assertions; manual backstep, real impact avoidance, hold/recovery, cooldowns, retreat and death.");
+            Debug.Log($"DODGE VALIDATION PASSED: {_assertions} assertions; manual backstep, real impact avoidance, sword counterattacks and expiry, hold/recovery, cooldowns, interruptions, retreat and death.");
             EditorApplication.Exit(0);
         }
         catch (Exception ex) { Debug.LogException(ex); EditorApplication.Exit(1); }

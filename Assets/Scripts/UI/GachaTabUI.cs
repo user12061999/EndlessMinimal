@@ -82,7 +82,11 @@ namespace BerserkIdle.UI
             label.raycastTarget = false;
         }
 
-        private void LateUpdate()
+        private void LateUpdate() => RefreshResultLayout();
+
+        private void OnRectTransformDimensionsChange() => RefreshResultLayout();
+
+        public void RefreshResultLayout()
         {
             if (_resultPanel == null || !_resultPanel.activeInHierarchy || _resultsScroll == null || _resultsGrid == null) return;
             float width = _resultsScroll.viewport.rect.width;
@@ -90,13 +94,62 @@ namespace BerserkIdle.UI
             _resultsGrid.cellSize = new Vector2(Mathf.Max(1f,
                 (width - _resultsGrid.padding.horizontal - _resultsGrid.spacing.x) * 0.5f), 240f);
             _lastResultWidth = width;
+            LayoutRebuilder.ForceRebuildLayoutImmediate(_resultsScroll.content);
         }
 
         private void EnsureResultLayout()
         {
             if (_resultPanel == null || _resultContainer == null) return;
 
-            Transform titleTransform = _resultPanel.transform.Find("Title");
+            var resultRect = _resultPanel.transform as RectTransform;
+            resultRect.anchorMin = Vector2.zero;
+            resultRect.anchorMax = Vector2.one;
+            resultRect.offsetMin = resultRect.offsetMax = Vector2.zero;
+
+            Transform dialogTransform = _resultPanel.transform.Find("Card");
+            RectTransform dialog = dialogTransform as RectTransform;
+            if (dialog == null)
+            {
+                dialog = new GameObject("Card", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
+                dialog.gameObject.layer = _resultPanel.layer;
+                dialog.SetParent(_resultPanel.transform, false);
+            }
+            dialog.anchorMin = new Vector2(0.05f, 0.15f);
+            dialog.anchorMax = new Vector2(0.95f, 0.85f);
+            dialog.offsetMin = dialog.offsetMax = Vector2.zero;
+
+            var dialogImage = dialog.GetComponent<Image>();
+            if (dialogImage == null) dialogImage = dialog.gameObject.AddComponent<Image>();
+            CasualUI.ModalSurface(dialogImage);
+
+            var backdrop = _resultPanel.GetComponent<Image>();
+            if (backdrop != null)
+            {
+                backdrop.sprite = null;
+                backdrop.type = Image.Type.Simple;
+                backdrop.color = new Color(0.012f, 0.025f, 0.05f, 0.78f);
+                backdrop.raycastTarget = true;
+            }
+            var backdropButton = _resultPanel.GetComponent<Button>();
+            if (backdropButton != null)
+            {
+                backdropButton.targetGraphic = backdrop;
+                backdropButton.transition = Selectable.Transition.None;
+                backdropButton.navigation = new Navigation { mode = Navigation.Mode.None };
+            }
+
+            var existingChildren = new Transform[_resultPanel.transform.childCount - 1];
+            int childIndex = 0;
+            for (int i = 0; i < _resultPanel.transform.childCount; i++)
+            {
+                Transform child = _resultPanel.transform.GetChild(i);
+                if (child != dialog) existingChildren[childIndex++] = child;
+            }
+            foreach (var child in existingChildren)
+                if (child != null) child.SetParent(dialog, false);
+            dialog.SetAsFirstSibling();
+
+            Transform titleTransform = dialog.Find("Title");
             var title = titleTransform != null ? titleTransform.GetComponent<TextMeshProUGUI>() : null;
             if (title != null)
             {
@@ -110,12 +163,12 @@ namespace BerserkIdle.UI
             if (_closeResultBtn != null)
                 SetDialogArea(_closeResultBtn.transform as RectTransform, new Vector2(0.1f, 0.06f), new Vector2(0.9f, 0.15f));
 
-            Transform viewportTransform = _resultPanel.transform.Find("ResultsViewport");
+            Transform viewportTransform = dialog.Find("ResultsViewport");
             if (viewportTransform == null)
             {
                 var viewportObject = new GameObject("ResultsViewport", typeof(RectTransform), typeof(Image), typeof(RectMask2D));
                 viewportObject.layer = _resultPanel.layer;
-                viewportObject.transform.SetParent(_resultPanel.transform, false);
+                viewportObject.transform.SetParent(dialog, false);
                 viewportObject.GetComponent<Image>().color = Color.clear;
                 viewportTransform = viewportObject.transform;
             }
@@ -334,6 +387,7 @@ namespace BerserkIdle.UI
                     _spawnedResultCards.Add(card);
                 }
             }
+            UIPanelMotion.Reveal(_resultPanel, true);
         }
 
         public void CloseResultPanel()

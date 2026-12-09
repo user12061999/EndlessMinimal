@@ -864,11 +864,132 @@ public static class CombatCaptureValidation
                 _waitFrame = Time.frameCount + 3;
                 return;
             }
-            CheckPartySynergy(PartySynergy.Spellward);
-            Capture("combat-party-synergy-spellward.png");
+            if (_phase == 66)
+            {
+                CheckPartySynergy(PartySynergy.Spellward);
+                Capture("combat-party-synergy-spellward.png");
+                PrepareBossTraitCapture(6, false);
+                _phase = 67;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 67)
+            {
+                CheckBossTraitLayout();
+                Capture("combat-boss-trait-preview.png");
+                StageManager.Instance.TryChallengeBoss();
+                PrepareTraitActor();
+                _phase = 68;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 68)
+            {
+                CheckBossTraitLayout();
+                Capture("combat-boss-bulwark-armored.png");
+                var boss = StageManager.Instance.CurrentBoss;
+                BeginTraitCaptureWarning(boss);
+                boss.Stun(2);
+                _phase = 69;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 69)
+            {
+                CheckBossTraitLayout();
+                Capture("combat-boss-bulwark-broken.png");
+                PrepareBossTraitCapture(7, true);
+                var boss = StageManager.Instance.CurrentBoss;
+                boss.TakeDamage(boss.MaxHp * 0.4, false, Vector2.zero);
+                BeginTraitCaptureWarning(boss);
+                _phase = 70;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 70)
+            {
+                CheckBossTraitLayout();
+                Capture("combat-boss-blooddrinker-warning.png");
+                var boss = StageManager.Instance.CurrentBoss;
+                boss.CentralizedUpdate(2, UnityEngine.Object.FindObjectOfType<HeroController>().transform.position);
+                if (boss.SlamHeals != 1) throw new Exception("The drain capture must follow an actual successful Ground Slam heal.");
+                _phase = 71;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 71)
+            {
+                CheckBossTraitLayout();
+                Capture("combat-boss-blooddrinker-drain.png");
+                PrepareBossTraitCapture(8, true);
+                _phase = 72;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 72)
+            {
+                CheckBossTraitLayout();
+                Capture("combat-boss-ravager.png");
+                var boss = StageManager.Instance.CurrentBoss;
+                boss.TakeDamage(boss.MaxHp * 0.7, false, Vector2.zero);
+                boss.CentralizedUpdate(0.06f, UnityEngine.Object.FindObjectOfType<HeroController>().transform.position);
+                BeginTraitCaptureWarning(boss);
+                _phase = 73;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 73)
+            {
+                CheckBossTraitLayout();
+                Capture("combat-boss-ravager-enraged.png");
+                PrepareBossTraitCapture(10, false);
+                _phase = 74;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 74)
+            {
+                CheckBossTraitLayout();
+                Capture("combat-boss-trait-milestone-preview.png");
+                PrepareBossTraitCapture(2, true);
+                var hero = UnityEngine.Object.FindObjectOfType<HeroController>();
+                var boss = StageManager.Instance.CurrentBoss;
+                typeof(HeroController).GetField("_dodgeCooldown", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(hero, 0f);
+                BeginTraitCaptureWarning(boss);
+                if (!hero.TryDodge()) throw new Exception("The counterattack capture requires a real manual dodge.");
+                hero.Tick(HeroController.DodgeDuration);
+                boss.CentralizedUpdate(2, hero.transform.position);
+                hero.Tick(0.01f);
+                if (hero.GetComponent<HeroCombat>().CounterattackRemaining <= 0) throw new Exception("A successful dodge must arm the counterattack.");
+                UnityEngine.Object.FindObjectOfType<AdventureGuideUI>().Refresh();
+                AdvanceEpicParticles();
+                _phase = 75;
+                _waitFrame = Time.frameCount + 4;
+                return;
+            }
+            if (_phase == 75)
+            {
+                Capture("combat-polish-dodge-counter.png");
+                PrepareSkillPolishCapture(0);
+                _phase = 76;
+                _waitFrame = Time.frameCount + 4;
+                return;
+            }
+            if (_phase >= 76 && _phase <= 81)
+            {
+                int slot = _phase - 76;
+                Capture("combat-polish-skill-" + SkillManager.Instance.EquippedSkills[slot].skillType + ".png");
+                if (slot < 5)
+                {
+                    PrepareSkillPolishCapture(slot + 1);
+                    _phase++;
+                    _waitFrame = Time.frameCount + 4;
+                    return;
+                }
+            }
             SaveSystem.Instance.DeleteSave();
             SessionState.SetBool(RunningKey, false);
-            Debug.Log("CAPTURE VALIDATION PASSED: portrait combat, stances, inventory, Gacha, party, regions, goals, enhancement, weapon qualities, Journey, training automation, milestone loot, dodging, equipment sets, skill training, equipment search, companion batch training and all three formation synergies rendered.");
+            Debug.Log("CAPTURE VALIDATION PASSED: GUI Pro HUD and panels, DOTween transitions, Epic Toon effects for all six skills, successful-dodge counterattack, equipment, party synergies and boss traits rendered.");
             EditorApplication.Exit(0);
         }
         catch (Exception ex)
@@ -899,6 +1020,87 @@ public static class CombatCaptureValidation
         var sorting = root.GetComponent<SortingGroup>();
         if (sorting == null || sorting.sortingOrder >= hero.GetComponent<SortingGroup>().sortingOrder)
             throw new Exception("Captured afterimages must render behind the live character.");
+    }
+
+    private static void PrepareBossTraitCapture(int stage, bool challenge)
+    {
+        var stats = BerserkIdle.Stats.StatManager.Instance;
+        stats.LoadFromSave(100000, 300, 10, 10, 0, null, null, adventureClaims: BerserkIdle.Stats.AdventurePath.Count,
+            claimedGoalTiers: new[] { 6, 6, 6, 6 });
+        StageManager.Instance.LoadProgress(stage, 15, false);
+        UnityEngine.Object.FindObjectOfType<UIManager>().SwitchTab(NavTab.Training);
+        var hero = UnityEngine.Object.FindObjectOfType<HeroController>();
+        var trail = hero.GetComponent<GhostTrail>();
+        trail.IsEmitting = false;
+        trail.Tick(1f);
+        trail.enabled = false;
+        hero.ConfigureVitals(10000, 0, 1);
+        hero.Heal(hero.MaxHp);
+        typeof(HeroController).GetField("_protectionTimer", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(hero, 0f);
+        var skills = SkillManager.Instance;
+        skills.GetComponent<CombatEffects>().Tick(3);
+        skills.GetComponent<SkillVisuals>().Tick(3);
+        BattleFeedbackUI.Dismiss();
+        foreach (var popup in UnityEngine.Object.FindObjectsOfType<DamagePopup>())
+            BerserkIdle.Core.PoolManager.Instance.Despawn(popup.gameObject);
+        SkillManager.Instance.SetAutoCast(true);
+        if (challenge)
+        {
+            StageManager.Instance.TryChallengeBoss();
+            PrepareTraitActor();
+        }
+    }
+
+    private static void PrepareSkillPolishCapture(int slot)
+    {
+        PrepareBossTraitCapture(5, true);
+        var hero = UnityEngine.Object.FindObjectOfType<HeroController>();
+        var boss = StageManager.Instance.CurrentBoss;
+        boss.InitializeStats(100000, 10, 0);
+        var skills = SkillManager.Instance;
+        skills.SetAutoCast(false);
+        skills.SetSkill(slot, skills.EquippedSkills[slot]);
+        typeof(SkillManager).GetField("_castLock", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(skills, 0f);
+        if (!skills.TryCastSkill(slot)) throw new Exception("The polish capture must cast a real skill: " + slot);
+        boss.CentralizedUpdate(0.06f, hero.transform.position);
+        skills.GetComponent<SkillVisuals>().Tick(0.16f);
+        AdvanceEpicParticles();
+    }
+
+    private static void AdvanceEpicParticles()
+    {
+        foreach (var particle in SkillManager.Instance.GetComponent<CombatEffects>().GetComponentsInChildren<ParticleSystem>())
+            particle.Simulate(0.16f, false, false, true);
+    }
+
+    private static void PrepareTraitActor()
+    {
+        var boss = StageManager.Instance.CurrentBoss;
+        var hero = UnityEngine.Object.FindObjectOfType<HeroController>();
+        boss.transform.position = BattleLane.Position(hero.transform.position.x + 2);
+        boss.GetComponent<BerserkIdle.Animation.SimpleSpriteAnimator>().ManualUpdate(0.2f);
+    }
+
+    private static void BeginTraitCaptureWarning(EnemyController boss)
+    {
+        typeof(EnemyController).GetField("_heavyAttackCooldown", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(boss, 0f);
+        boss.CentralizedUpdate(0.01f, UnityEngine.Object.FindObjectOfType<HeroController>().transform.position);
+        if (!boss.IsWindingUp) throw new Exception("Trait capture requires an actual Ground Slam warning.");
+    }
+
+    private static void CheckBossTraitLayout()
+    {
+        var guide = UnityEngine.Object.FindObjectOfType<AdventureGuideUI>();
+        guide.Refresh();
+        var boss = StageManager.Instance.CurrentBoss;
+        if (boss != null) boss.GetComponent<EnemyIntentView>().Refresh(boss, UnityEngine.Object.FindObjectOfType<HeroController>().transform.position);
+        Canvas.ForceUpdateCanvases();
+        foreach (var root in new[] { guide.gameObject, UnityEngine.Object.FindObjectOfType<BossHealthBarUI>().gameObject })
+            foreach (var text in root.GetComponentsInChildren<TextMeshProUGUI>())
+            {
+                text.ForceMeshUpdate();
+                if (text.isTextOverflowing) throw new Exception("Boss trait HUD text overflows: " + text.name + " / " + text.text);
+            }
     }
 
     private static void CheckPartyLayout()
@@ -1105,6 +1307,11 @@ public static class CombatCaptureValidation
         if (awayFromHero < EnemyController.HeavyAttackRadius * 0.5f)
             throw new Exception("The boss windup label should sit beside the warning ring, away from the hero and health bar.");
 
+        var heroVitals = hero.GetComponent<BerserkIdle.UI.HeroHealthBarUI>();
+        if (heroVitals != null && heroVitals.LabelTransform != null
+            && Mathf.Abs(label.transform.position.y - heroVitals.LabelTransform.position.y) < 0.55f)
+            throw new Exception("Boss and elite intent labels must remain vertically separated from the hero health label.");
+
         float markedRadius = Vector2.Distance(ring.GetPosition(0), boss.HeavyAttackCenter);
         if (Mathf.Abs(markedRadius - EnemyController.HeavyAttackRadius) > 0.01f)
             throw new Exception("The visual windup ring must match the real heavy-attack danger radius.");
@@ -1142,6 +1349,12 @@ public static class CombatCaptureValidation
 
     private static void Capture(string filename)
     {
+        foreach (var motion in UnityEngine.Object.FindObjectsOfType<UIPanelMotion>())
+        {
+            DG.Tweening.DOTween.Complete(motion.GetComponent<CanvasGroup>());
+            var card = motion.transform.Find("Card");
+            DG.Tweening.DOTween.Complete(card != null ? card : motion.transform);
+        }
         Camera camera = Camera.main;
         Canvas canvas = UnityEngine.Object.FindObjectOfType<UIManager>().GetComponent<Canvas>();
         RenderMode previousMode = canvas.renderMode;
@@ -1158,6 +1371,10 @@ public static class CombatCaptureValidation
         canvas.worldCamera = camera;
         canvas.planeDistance = 5;
         Canvas.ForceUpdateCanvases();
+        var gacha = UnityEngine.Object.FindObjectOfType<GachaTabUI>();
+        if (gacha != null) gacha.RefreshResultLayout();
+        Canvas.ForceUpdateCanvases();
+        CheckDialogRendering();
         camera.Render();
         RenderTexture.active = target;
         var texture = new Texture2D(1080, 1920, TextureFormat.RGB24, false);
@@ -1173,5 +1390,70 @@ public static class CombatCaptureValidation
         UnityEngine.Object.Destroy(texture);
         target.Release();
         UnityEngine.Object.Destroy(target);
+    }
+
+    private static void CheckDialogRendering()
+    {
+        foreach (var image in UnityEngine.Object.FindObjectsOfType<Image>())
+        {
+            if (image.name != "Card" || image.transform.parent == null
+                || image.transform.parent.GetComponent<UIPanelMotion>() == null) continue;
+            float alpha = image.color.a * image.canvasRenderer.GetInheritedAlpha();
+            if (image.sprite != null)
+            {
+                Sprite sprite = image.sprite;
+                Vector4 border = sprite.border;
+                Rect rect = sprite.textureRect;
+                int x = Mathf.FloorToInt(rect.xMin + (rect.width + border.x - border.z) * 0.5f);
+                int y = Mathf.FloorToInt(rect.yMin + (rect.height + border.y - border.w) * 0.5f);
+                RenderTexture previous = RenderTexture.active;
+                var target = RenderTexture.GetTemporary(sprite.texture.width, sprite.texture.height, 0, RenderTextureFormat.ARGB32);
+                var sample = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+                try
+                {
+                    Graphics.Blit(sprite.texture, target);
+                    RenderTexture.active = target;
+                    sample.ReadPixels(new Rect(x, y, 1, 1), 0, 0);
+                    sample.Apply();
+                    alpha *= sample.GetPixel(0, 0).a;
+                }
+                finally
+                {
+                    RenderTexture.active = previous;
+                    RenderTexture.ReleaseTemporary(target);
+                    UnityEngine.Object.Destroy(sample);
+                }
+            }
+            if (alpha < 0.98f)
+                throw new Exception("Modal content must hide the underlying HUD after its reveal: " + image.transform.parent.name);
+        }
+
+        var gacha = UnityEngine.Object.FindObjectOfType<GachaTabUI>();
+        if (gacha == null) return;
+        var data = new SerializedObject(gacha);
+        var panel = (GameObject)data.FindProperty("_resultPanel").objectReferenceValue;
+        if (panel == null || !panel.activeInHierarchy) return;
+        var content = (Transform)data.FindProperty("_resultContainer").objectReferenceValue;
+        var viewport = content.parent as RectTransform;
+        var corners = new Vector3[4];
+        foreach (var card in content.GetComponentsInChildren<ItemCardUI>())
+        {
+            var cardRect = (RectTransform)card.transform;
+            cardRect.GetWorldCorners(corners);
+            foreach (var corner in corners)
+            {
+                float x = viewport.InverseTransformPoint(corner).x;
+                if (x < viewport.rect.xMin - 1f || x > viewport.rect.xMax + 1f)
+                    throw new Exception("Summon reward columns must fit inside the portrait viewport.");
+            }
+            foreach (var label in card.GetComponentsInChildren<TextMeshProUGUI>())
+            {
+                if (string.IsNullOrEmpty(label.text)) continue;
+                label.rectTransform.GetWorldCorners(corners);
+                foreach (var corner in corners)
+                    if (!cardRect.rect.Contains((Vector2)cardRect.InverseTransformPoint(corner)))
+                        throw new Exception("Summon reward text must remain inside its card when the viewport resizes: " + label.name);
+            }
+        }
     }
 }

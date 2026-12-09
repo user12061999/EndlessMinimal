@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GUI Pro · Full Preview Catalog</title>
+  <style>
+    :root { color-scheme: dark; --bg:#0b1019; --panel:#111a29; --panel2:#182438; --line:rgba(255,255,255,.1); --ink:#f5f5f2; --muted:#9ba8bb; --gold:#ffc85b; --mint:#72e4bd; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; color:var(--ink); font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; background:radial-gradient(circle at 14% 5%,rgba(68,112,156,.2),transparent 34rem),var(--bg); }
+    button,input { font:inherit; }
+    .wrap { max-width:1500px; margin:auto; padding:38px 30px 70px; }
+    .top { display:flex; align-items:flex-end; justify-content:space-between; gap:28px; margin-bottom:24px; }
+    .eyebrow { color:var(--gold); font-size:11px; font-weight:900; letter-spacing:.18em; text-transform:uppercase; }
+    h1 { margin:9px 0 8px; font-size:clamp(32px,4vw,54px); line-height:1; letter-spacing:-.045em; }
+    .lead { max-width:760px; margin:0; color:var(--muted); font-size:14px; line-height:1.65; }
+    .top-actions { display:flex; gap:9px; flex:none; }
+    .action { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:40px; padding:0 13px; border:1px solid var(--line); border-radius:10px; color:var(--ink); background:rgba(255,255,255,.04); text-decoration:none; font-size:12px; font-weight:800; cursor:pointer; }
+    .action:hover { border-color:rgba(255,255,255,.25); background:rgba(255,255,255,.08); }
+    .action.primary { color:#1d1a12; border-color:var(--gold); background:var(--gold); }
+    .summary { display:flex; flex-wrap:wrap; gap:8px; margin:18px 0 26px; }
+    .summary span { padding:7px 10px; border:1px solid var(--line); border-radius:999px; color:#bdc7d5; background:rgba(255,255,255,.035); font-size:11px; }
+    .section-head { display:flex; justify-content:space-between; align-items:end; gap:16px; margin:30px 0 12px; }
+    h2 { margin:0; font-size:22px; letter-spacing:-.025em; }
+    .section-head p { margin:5px 0 0; color:var(--muted); font-size:12px; }
+    .count { color:var(--muted); font-size:12px; font-weight:800; white-space:nowrap; }
+    .atlas-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+    .atlas { min-width:0; padding:9px; border:1px solid var(--line); border-radius:14px; background:var(--panel); }
+    .atlas.chosen { border-color:var(--mint); box-shadow:0 0 0 1px rgba(114,228,189,.24); }
+    .atlas button { display:block; width:100%; padding:0; border:0; color:inherit; background:transparent; cursor:zoom-in; }
+    .atlas img { display:block; width:100%; aspect-ratio:16/9; object-fit:contain; border-radius:8px; background-color:#075087; background-image:linear-gradient(45deg,rgba(255,255,255,.04) 25%,transparent 25%),linear-gradient(-45deg,rgba(255,255,255,.04) 25%,transparent 25%),linear-gradient(45deg,transparent 75%,rgba(255,255,255,.04) 75%),linear-gradient(-45deg,transparent 75%,rgba(255,255,255,.04) 75%); background-size:16px 16px; background-position:0 0,0 8px,8px -8px,-8px 0; }
+    .atlas-title { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px 2px 1px; font-size:12px; font-weight:850; }
+    .atlas-title small { display:block; margin-top:3px; color:var(--muted); font-size:10px; font-weight:600; }
+    .atlas-select { flex:none; padding:7px 9px; border:1px solid var(--line); border-radius:8px; color:#cad3df; background:rgba(255,255,255,.04); cursor:pointer; font-size:10px; font-weight:850; }
+    .atlas.chosen .atlas-select { color:#09241b; border-color:var(--mint); background:var(--mint); }
+    .toolbar { position:sticky; top:0; z-index:10; display:grid; grid-template-columns:minmax(200px,320px) minmax(0,1fr); gap:12px; padding:12px 0; background:linear-gradient(var(--bg) 77%,transparent); }
+    .search { width:100%; min-height:42px; padding:0 13px; border:1px solid var(--line); border-radius:10px; outline:none; color:var(--ink); background:#111a29; }
+    .search:focus { border-color:var(--gold); box-shadow:0 0 0 3px rgba(255,200,91,.13); }
+    .filters { display:flex; min-width:0; align-items:center; gap:7px; overflow:auto; scrollbar-width:thin; }
+    .filter { flex:none; padding:9px 11px; border:1px solid var(--line); border-radius:999px; color:#b6c1d1; background:rgba(255,255,255,.04); cursor:pointer; font-size:11px; font-weight:800; }
+    .filter.active { color:#221b0e; border-color:var(--gold); background:var(--gold); }
+    .screen-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:13px; }
+    .screen { min-width:0; overflow:hidden; border:1px solid var(--line); border-radius:14px; background:linear-gradient(150deg,#172337,#101724); transition:border-color .18s,transform .18s; }
+    .screen:hover { transform:translateY(-2px); border-color:rgba(255,255,255,.27); }
+    .screen.chosen { border-color:var(--mint); box-shadow:0 0 0 1px rgba(114,228,189,.26); }
+    .screen-preview { position:relative; display:block; width:100%; padding:0; border:0; background:#075087; cursor:zoom-in; }
+    .screen-preview img { display:block; width:100%; aspect-ratio:16/9; object-fit:cover; }
+    .screen-preview:after { content:"Phóng to ↗"; position:absolute; right:8px; bottom:8px; padding:5px 7px; border-radius:6px; color:white; background:rgba(5,10,18,.72); font-size:9px; font-weight:800; opacity:0; transition:opacity .15s; }
+    .screen-preview:hover:after { opacity:1; }
+    .screen-meta { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px; }
+    .screen-title { min-width:0; }
+    .screen-title strong { display:block; overflow:hidden; color:#f5f4ef; font-size:12px; text-overflow:ellipsis; white-space:nowrap; }
+    .screen-title small { display:block; margin-top:4px; color:var(--muted); font-size:10px; }
+    .choose { flex:none; padding:7px 9px; border:1px solid var(--line); border-radius:8px; color:#cad3df; background:rgba(255,255,255,.04); cursor:pointer; font-size:10px; font-weight:850; }
+    .chosen .choose { color:#09241b; border-color:var(--mint); background:var(--mint); }
+    .empty { display:none; padding:38px 16px; border:1px dashed var(--line); border-radius:14px; color:var(--muted); text-align:center; }
+    .selection { position:sticky; z-index:11; bottom:12px; display:flex; align-items:center; justify-content:space-between; gap:14px; margin-top:24px; padding:13px 15px; border:1px solid rgba(255,255,255,.16); border-radius:14px; background:rgba(18,27,42,.95); box-shadow:0 12px 36px rgba(0,0,0,.38); backdrop-filter:blur(12px); }
+    .selection strong { display:block; font-size:13px; }
+    .selection small { display:block; margin-top:4px; max-width:70vw; overflow:hidden; color:var(--muted); font-size:10px; text-overflow:ellipsis; white-space:nowrap; }
+    dialog { width:min(1200px,94vw); max-width:none; max-height:92vh; padding:12px; border:1px solid rgba(255,255,255,.18); border-radius:16px; color:var(--ink); background:#0a101a; box-shadow:0 24px 100px #000b; }
+    dialog::backdrop { background:rgba(2,5,10,.82); backdrop-filter:blur(6px); }
+    .dialog-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:2px 3px 10px; }
+    .dialog-bar strong { font-size:13px; }
+    .dialog-image { display:block; max-width:100%; max-height:calc(92vh - 65px); margin:auto; object-fit:contain; }
+    .back { display:inline-block; margin-top:22px; color:#cfdae8; font-size:12px; text-decoration:none; }
+    .back:hover { color:var(--gold); }
+    @media(max-width:1050px) { .screen-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } .atlas-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media(max-width:720px) { .wrap { padding:25px 14px 48px; } .top { display:block; } .top-actions { margin-top:16px; } .toolbar { grid-template-columns:1fr; } .screen-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; } .screen-meta { padding:8px; } .screen-title strong { font-size:10px; } .choose { padding:6px 7px; font-size:9px; } .selection { bottom:6px; } }
+    @media(max-width:420px) { .atlas-grid { grid-template-columns:1fr; } .screen-grid { grid-template-columns:1fr; } .selection { align-items:flex-start; flex-direction:column; } }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="top">
+      <div>
+        <div class="eyebrow">Layer Lab · GUI Pro-CasualGame</div>
+        <h1>Thư viện đầy đủ để chọn UI</h1>
+        <p class="lead">Mình đã đưa vào toàn bộ ảnh mẫu trong thư mục Preview của gói: các màn gameplay, nhân vật, trang bị, cửa hàng, popup và các bảng mẫu component/icon. Tìm kiếm, lọc theo nhóm, bấm ảnh để xem lớn và chọn một hoặc nhiều mẫu làm tài liệu tham chiếu.</p>
+      </div>
+      <div class="top-actions"><a class="action" href="UIDesignDemos.html">← Quay lại 3 hướng thiết kế</a></div>
+    </header>
+    <div class="summary"><span>64 ảnh Preview trong GUI Pro</span><span>56 màn hình + 8 atlas component/icon</span><span>Ảnh gốc từ project · không thay đổi asset</span></div>
+
+    <section aria-labelledby="atlases-title">
+      <div class="section-head"><div><h2 id="atlases-title">Bảng component & icon</h2><p>Các atlas tổng hợp để so sánh nút, thanh trạng thái, nhãn, khung, icon chức năng và rune.</p></div><span class="count">8 bảng</span></div>
+      <div class="atlas-grid" id="atlas-grid"></div>
+    </section>
+
+    <section aria-labelledby="screens-title">
+      <div class="section-head"><div><h2 id="screens-title">Tất cả màn hình tham khảo</h2><p>Chọn nhóm hoặc nhập tên để tìm; nút “Xem” mở ảnh gốc kích thước lớn.</p></div><span class="count" id="result-count"></span></div>
+      <div class="toolbar">
+        <input class="search" id="search" type="search" placeholder="Tìm: battle, inventory, popup…" aria-label="Tìm màn hình GUI Pro" />
+        <div class="filters" id="filters" aria-label="Lọc theo nhóm"></div>
+      </div>
+      <div class="screen-grid" id="screen-grid"></div>
+      <div class="empty" id="empty">Không tìm thấy mẫu phù hợp. Thử từ khóa hoặc nhóm khác nhé.</div>
+    </section>
+
+    <div class="selection" aria-live="polite">
+      <div><strong>Đã chọn <span id="selected-count">0</span> mẫu</strong><small id="selected-names">Chọn các màn hình/component muốn dùng làm tham chiếu.</small></div>
+      <div class="top-actions"><button class="action" id="clear">Bỏ chọn hết</button><button class="action primary" id="export">Tải danh sách lựa chọn</button></div>
+    </div>
+    <a class="back" href="UIDesignDemos.html">← Trở về bảng 3 concept</a>
+  </main>
+  <dialog id="viewer"><div class="dialog-bar"><strong id="viewer-title"></strong><button class="action" id="close-viewer">Đóng ✕</button></div><img class="dialog-image" id="viewer-image" alt="GUI Pro preview phóng lớn" /></dialog>
+
+  <script>
+    const previewRoot = 'Assets/Layer Lab/GUI Pro-CasualGame/Preview/';
+    const atlases = ['_Component_1','_Component_2','_Component_3','_Component_4','_Component_5','_FunctionIcons','_Icons','_RuneIcons'];
+    const rows = [
+      ['ADRemove','progress'],['Character','character'],['Character_List','character'],['Character_Select','character'],['Character_SuperPassive','character'],['Chat','character'],['Clan','character'],
+      ['Equipment','gear'],['Equipment_Popup_AddSlot','gear'],['Equipment_Popup_Detail1','gear'],['Equipment_Popup_Detail2','gear'],['ErrorNetwork','system'],['Inventory','gear'],['LevelUp','progress'],['Loading','progress'],['Lobby','progress'],['LockScreen','progress'],['Missions','progress'],['Pass','progress'],
+      ['Play_BattleVS','battle'],['Play_Continue','battle'],['Play_Pause','battle'],['Play_Result','battle'],['Play_Type1','battle'],['Play_Type2','battle'],['Play_TypeText','battle'],
+      ['Popup_ChangeName','system'],['Popup_Checking','system'],['Popup_EUALPrivacy','system'],['Popup_Inbox','system'],['Popup_Login','system'],['Popup_Name','system'],['Popup_Offline','reward'],['Popup_Pass','reward'],['Popup_RewardGet','reward'],['Popup_RewardMonth','reward'],['Popup_RewardWeek','reward'],['Popup_Setting','system'],['Popup_Setting_Language','system'],['Popup_Signup','system'],['Popup_Subscribe','reward'],['Popup_Update','system'],['Popup_UserInfo','system'],
+      ['Ranking','progress'],['Rate','system'],['Roulette','reward'],['RuneFuse','gear'],['Shop','reward'],['Shop1','reward'],['Shop2','reward'],['Stage_Select_Type1','progress'],['Stage_Select_Type2_Detail','progress'],['Title','progress'],['Title_Loadingbar','progress'],['Tutorial_Character','battle'],['Tutorial_Hand','battle']
+    ];
+    const categories = [
+      ['all','Tất cả'],['battle','Gameplay'],['character','Nhân vật & xã hội'],['gear','Trang bị & túi đồ'],['reward','Shop & phần thưởng'],['progress','Menu & tiến trình'],['system','Popup & hệ thống']
+    ];
+    const names = {
+      ADRemove:'Gỡ quảng cáo', Character:'Nhân vật', Character_List:'Danh sách nhân vật', Character_Select:'Chọn nhân vật', Character_SuperPassive:'Nội tại nhân vật',
+      Equipment:'Trang bị', Equipment_Popup_AddSlot:'Mở thêm ô trang bị', Equipment_Popup_Detail1:'Chi tiết trang bị 1', Equipment_Popup_Detail2:'Chi tiết trang bị 2',
+      ErrorNetwork:'Lỗi kết nối', Inventory:'Túi đồ', LevelUp:'Lên cấp', Loading:'Đang tải', Lobby:'Sảnh chính', LockScreen:'Màn hình khóa', Missions:'Nhiệm vụ', Pass:'Thẻ mùa giải',
+      Play_BattleVS:'Màn hình đối đầu', Play_Continue:'Tiếp tục trận đấu', Play_Pause:'Tạm dừng', Play_Result:'Kết quả trận đấu', Play_Type1:'Gameplay · mẫu 1', Play_Type2:'Gameplay · mẫu 2', Play_TypeText:'Gameplay · dạng chữ',
+      Popup_ChangeName:'Đổi tên', Popup_Checking:'Đang kiểm tra', Popup_EUALPrivacy:'Điều khoản & quyền riêng tư', Popup_Inbox:'Hộp thư', Popup_Login:'Đăng nhập', Popup_Name:'Đặt tên', Popup_Offline:'Thưởng offline', Popup_Pass:'Thẻ mùa giải', Popup_RewardGet:'Nhận phần thưởng', Popup_RewardMonth:'Thưởng tháng', Popup_RewardWeek:'Thưởng tuần', Popup_Setting:'Cài đặt', Popup_Setting_Language:'Ngôn ngữ', Popup_Signup:'Đăng ký', Popup_Subscribe:'Đăng ký gói', Popup_Update:'Cập nhật', Popup_UserInfo:'Thông tin người chơi',
+      Ranking:'Bảng xếp hạng', Rate:'Đánh giá', Roulette:'Vòng quay thưởng', RuneFuse:'Ghép rune', Shop:'Cửa hàng', Shop1:'Cửa hàng · mẫu 1', Shop2:'Cửa hàng · mẫu 2', Stage_Select_Type1:'Chọn màn · mẫu 1', Stage_Select_Type2_Detail:'Chọn màn · chi tiết', Title:'Màn hình tiêu đề', Title_Loadingbar:'Thanh tải màn hình mở đầu', Tutorial_Character:'Hướng dẫn nhân vật', Tutorial_Hand:'Hướng dẫn thao tác'
+    };
+    const categoryNames = Object.fromEntries(categories);
+    let activeCategory = 'all';
+    const selected = new Set();
+    const grid = document.getElementById('screen-grid');
+    const search = document.getElementById('search');
+    const filters = document.getElementById('filters');
+    const viewer = document.getElementById('viewer');
+    const viewerImage = document.getElementById('viewer-image');
+    const viewerTitle = document.getElementById('viewer-title');
+    const imgUrl = name => previewRoot + name + '.png';
+
+    function showImage(name) {
+      viewerTitle.textContent = names[name] || name;
+      viewerImage.src = imgUrl(name);
+      viewer.showModal();
+    }
+    function buildAtlas() {
+      const host = document.getElementById('atlas-grid');
+      host.replaceChildren();
+      for (const name of atlases) {
+        const card = document.createElement('article');
+        card.className = 'atlas' + (selected.has(name) ? ' chosen' : '');
+        const button = document.createElement('button');
+        button.type = 'button'; button.setAttribute('aria-label','Phóng lớn ' + name);
+        const image = document.createElement('img'); image.src = imgUrl(name); image.alt = name + ' · atlas GUI Pro'; image.loading = 'lazy';
+        button.append(image); button.addEventListener('click',() => showImage(name));
+        const title = document.createElement('div'); title.className = 'atlas-title';
+        const main = document.createElement('span'); main.textContent = name.replaceAll('_',' ');
+        const hint = document.createElement('small'); hint.textContent = name.startsWith('_Component') ? 'Bảng component' : 'Bảng icon'; main.append(hint);
+        const choose = document.createElement('button'); choose.type = 'button'; choose.className = 'atlas-select'; choose.textContent = selected.has(name) ? 'Đã chọn ✓' : 'Chọn +';
+        choose.setAttribute('aria-pressed',selected.has(name) ? 'true' : 'false');
+        choose.addEventListener('click',() => { selected.has(name) ? selected.delete(name) : selected.add(name); updateSelection(); buildAtlas(); });
+        title.append(main,choose); card.append(button,title); host.append(card);
+      }
+    }
+    function renderFilters() {
+      filters.replaceChildren();
+      for (const [key,label] of categories) {
+        const button = document.createElement('button'); button.className = 'filter' + (key === activeCategory ? ' active' : ''); button.type = 'button'; button.textContent = label;
+        button.addEventListener('click',() => { activeCategory = key; renderFilters(); renderScreens(); }); filters.append(button);
+      }
+    }
+    function renderScreens() {
+      const query = search.value.trim().toLowerCase();
+      const visible = rows.filter(([name,category]) => {
+        const text = (name + ' ' + (names[name] || '') + ' ' + (categoryNames[category] || '')).toLowerCase();
+        return (activeCategory === 'all' || category === activeCategory) && (!query || text.includes(query));
+      });
+      grid.replaceChildren();
+      for (const [name,category] of visible) {
+        const card = document.createElement('article'); card.className = 'screen' + (selected.has(name) ? ' chosen' : '');
+        const preview = document.createElement('button'); preview.type = 'button'; preview.className = 'screen-preview'; preview.setAttribute('aria-label','Phóng lớn ' + (names[name] || name));
+        const image = document.createElement('img'); image.src = imgUrl(name); image.alt = (names[name] || name) + ' · GUI Pro'; image.loading = 'lazy'; image.decoding = 'async';
+        image.addEventListener('error',() => { image.alt = 'Không tải được ảnh ' + name; });
+        preview.append(image); preview.addEventListener('click',() => showImage(name));
+        const meta = document.createElement('div'); meta.className = 'screen-meta';
+        const title = document.createElement('div'); title.className = 'screen-title';
+        const strong = document.createElement('strong'); strong.textContent = names[name] || name;
+        const small = document.createElement('small'); small.textContent = name + ' · ' + categoryNames[category]; title.append(strong,small);
+        const choose = document.createElement('button'); choose.type = 'button'; choose.className = 'choose'; choose.textContent = selected.has(name) ? 'Đã chọn ✓' : 'Chọn +';
+        choose.setAttribute('aria-pressed',selected.has(name) ? 'true' : 'false');
+        choose.addEventListener('click',() => { selected.has(name) ? selected.delete(name) : selected.add(name); updateSelection(); renderScreens(); });
+        meta.append(title,choose); card.append(preview,meta); grid.append(card);
+      }
+      document.getElementById('result-count').textContent = `Hiện ${visible.length} / ${rows.length} mẫu`;
+      document.getElementById('empty').style.display = visible.length ? 'none' : 'block';
+    }
+    function updateSelection() {
+      document.getElementById('selected-count').textContent = selected.size;
+      document.getElementById('selected-names').textContent = selected.size ? [...selected].join(' · ') : 'Chọn các màn hình/component muốn dùng làm tham chiếu.';
+    }
+    search.addEventListener('input',renderScreens);
+    document.getElementById('clear').addEventListener('click',() => { selected.clear(); updateSelection(); renderScreens(); });
+    document.getElementById('export').addEventListener('click',() => {
+      if (!selected.size) { document.getElementById('selected-names').textContent = 'Chưa có mẫu nào được chọn.'; return; }
+      const data = { source:'GUI Pro-CasualGame', selected:[...selected] };
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+      const link = document.createElement('a'); link.href = url; link.download = 'gui-pro-selection.json'; link.click(); URL.revokeObjectURL(url);
+    });
+    document.getElementById('close-viewer').addEventListener('click',() => viewer.close());
+    viewer.addEventListener('click',event => { if (event.target === viewer) viewer.close(); });
+    buildAtlas(); renderFilters(); renderScreens();
+  </script>
+</body>
+</html>

@@ -49,6 +49,8 @@ namespace BerserkIdle.Skills
 
         public void Play(SkillDataSO skill, Vector2 origin, float radius)
         {
+            if (Application.isPlaying)
+                BerserkIdle.Combat.CombatEffects.Emit((BerserkIdle.UI.CombatEffect)((int)skill.skillType + 2), origin + Vector2.up * 0.65f);
             PlayPulse(origin, skill.skillType == SkillType.BloodRush ? 1.4f : radius,
                 skill.skillThemeColor, skill.skillType == SkillType.BloodRush ? 0.7f : 0.5f,
                 skill.skillType == SkillType.BladeStorm);
@@ -61,6 +63,7 @@ namespace BerserkIdle.Skills
 
         public void PlayBossImpact(Vector2 origin, float radius)
         {
+            if (Application.isPlaying) BerserkIdle.Combat.CombatEffects.Emit(BerserkIdle.UI.CombatEffect.Slam, origin, 1.4f);
             PlayPulse(origin, radius, new Color(1f, 0.36f, 0.08f), BossImpactDuration, false, 0f);
         }
 

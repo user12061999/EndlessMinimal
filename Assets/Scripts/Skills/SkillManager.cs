@@ -55,7 +55,10 @@ namespace BerserkIdle.Skills
 
             EnsureInitialized();
             if (Application.isPlaying)
+            {
                 _visuals = GetComponent<SkillVisuals>() ?? gameObject.AddComponent<SkillVisuals>();
+                if (GetComponent<CombatEffects>() == null) gameObject.AddComponent<CombatEffects>();
+            }
         }
 
         private void EnsureInitialized()
