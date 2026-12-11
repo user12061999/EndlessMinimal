@@ -137,7 +137,8 @@ namespace BerserkIdle.UI
 
         private static bool IsModalRoot(string name) => name == "AdventureJournalPopup"
             || name == "EquipmentDetailsPopup" || name == "EquipmentLoadoutsPopup"
-            || name == "SkillTrainingPopup" || name == "OfflineRewardPopup" || name == "GachaResultDialog";
+            || name == "SkillTrainingPopup" || name == "OfflineRewardPopup" || name == "GachaResultDialog"
+            || name == "AudioSettingsPanel";
 
         public static Image Icon(Transform parent, string name, Sprite sprite, Vector2 min, Vector2 max)
         {

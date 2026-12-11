@@ -138,6 +138,66 @@ namespace BerserkIdle.UI
             }
         }
 
+        public Button AddSettingsButton(Action onClick)
+        {
+            if (_stageText == null) return null;
+            var stageRect = _stageText.rectTransform;
+            stageRect.anchorMin = new Vector2(0.035f, 1f);
+            stageRect.anchorMax = new Vector2(0.82f, 1f);
+            stageRect.pivot = new Vector2(0.5f, 1f);
+            stageRect.anchoredPosition = new Vector2(0f, -25f);
+            stageRect.sizeDelta = new Vector2(0f, 40f);
+
+            Transform existing = transform.Find("SettingsButton");
+            var buttonObject = existing != null ? existing.gameObject
+                : new GameObject("SettingsButton", typeof(RectTransform), typeof(Image));
+            buttonObject.layer = gameObject.layer;
+            if (buttonObject.transform.parent != transform) buttonObject.transform.SetParent(transform, false);
+            var rect = (RectTransform)buttonObject.transform;
+            rect.anchorMin = new Vector2(0.84f, 1f);
+            rect.anchorMax = new Vector2(0.98f, 1f);
+            rect.pivot = new Vector2(0.5f, 1f);
+            rect.anchoredPosition = new Vector2(0f, -10f);
+            rect.sizeDelta = new Vector2(0f, 50f);
+
+            var image = buttonObject.GetComponent<Image>();
+            var theme = CombatPresentation.Current;
+            if (theme != null)
+            {
+                image.sprite = theme.button;
+                image.type = Image.Type.Sliced;
+                image.pixelsPerUnitMultiplier = 3f;
+            }
+            var button = buttonObject.GetComponent<Button>() ?? buttonObject.AddComponent<Button>();
+            button.targetGraphic = image;
+            button.navigation = new Navigation { mode = Navigation.Mode.None };
+            button.onClick.RemoveAllListeners();
+            if (onClick != null) button.onClick.AddListener(() => onClick());
+
+            var labelObject = buttonObject.transform.Find("Label") != null
+                ? buttonObject.transform.Find("Label").gameObject
+                : new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+            labelObject.layer = gameObject.layer;
+            if (labelObject.transform.parent != buttonObject.transform) labelObject.transform.SetParent(buttonObject.transform, false);
+            var label = labelObject.GetComponent<TextMeshProUGUI>();
+            label.rectTransform.anchorMin = Vector2.zero;
+            label.rectTransform.anchorMax = Vector2.one;
+            label.rectTransform.offsetMin = new Vector2(4f, 2f);
+            label.rectTransform.offsetMax = new Vector2(-4f, -2f);
+            label.font = _stageText.font;
+            label.fontSize = 18f;
+            label.fontSizeMin = 14f;
+            label.fontSizeMax = 18f;
+            label.enableAutoSizing = true;
+            label.enableWordWrapping = false;
+            label.alignment = TextAlignmentOptions.Center;
+            label.color = Color.white;
+            label.raycastTarget = false;
+            label.text = "AUDIO";
+            CasualUI.StyleButton(button);
+            return button;
+        }
+
         public void RefreshCurrencies()
         {
             if (StatManager.Instance == null) return;
@@ -168,7 +228,7 @@ namespace BerserkIdle.UI
             if (_rageText == null || _hero == null) return;
             string rage = _hero.IsBerserk ? "BERSERK!" : $"RAGE {Mathf.RoundToInt(_hero.RagePercent * 100f)}%";
             string combo = _combat == null ? "" : _combat.ShowingFinisher ? "FINISHER!"
-                : _combat.CounterattackRemaining > 0f ? $"COUNTER {_combat.CounterattackRemaining:F1}s"
+                : _combat.CounterattackRemaining > 0f ? (_combat.IsPerfectCounterattack ? "PERFECT " : "COUNTER ") + $"{_combat.CounterattackRemaining:F1}s"
                 : $"COMBO {_combat.ComboHits}/{_combat.FinisherEvery}";
             _rageText.text = rage + "   ·   " + combo;
         }

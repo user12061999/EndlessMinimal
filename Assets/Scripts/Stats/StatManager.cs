@@ -389,8 +389,9 @@ namespace BerserkIdle.Stats
             OnCurrenciesChanged?.Invoke();
         }
 
-        public BigDouble GetAtkUpgradeCost() => 10 * BigDouble.Pow(1.10, _atkLevel - 1);
-        public BigDouble GetHpUpgradeCost() => 10 * BigDouble.Pow(1.10, _hpLevel - 1);
+        public const double TrainingCostGrowth = 1.08;
+        public BigDouble GetAtkUpgradeCost() => 10 * BigDouble.Pow(TrainingCostGrowth, _atkLevel - 1);
+        public BigDouble GetHpUpgradeCost() => 10 * BigDouble.Pow(TrainingCostGrowth, _hpLevel - 1);
         public BigDouble GetMeaningfulAtkUpgradeCost()
         {
             BigDouble cost = 0;
@@ -398,7 +399,7 @@ namespace BerserkIdle.Stats
             int level = _atkLevel;
             while (CalculateAtkAtLevel(level) < target && level - _atkLevel < 1000)
             {
-                cost += 10 * BigDouble.Pow(1.10, level - 1);
+                cost += 10 * BigDouble.Pow(TrainingCostGrowth, level - 1);
                 level++;
             }
             return cost;
@@ -447,7 +448,7 @@ namespace BerserkIdle.Stats
             BigDouble first = stat == TrainingStat.Attack ? GetAtkUpgradeCost()
                 : stat == TrainingStat.Health ? GetHpUpgradeCost() : GetCritRateUpgradeCost();
             if (count == 1) return first;
-            double growth = stat == TrainingStat.CritRate ? 1.25 : 1.10;
+            double growth = stat == TrainingStat.CritRate ? 1.25 : TrainingCostGrowth;
             return first * (BigDouble.Pow(growth, count) - 1) / (growth - 1);
         }
 

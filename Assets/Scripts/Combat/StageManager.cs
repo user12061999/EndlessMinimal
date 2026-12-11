@@ -104,9 +104,12 @@ namespace BerserkIdle.Combat
             EliteAffix affix = _currentStage >= 3 && _mobSpawnCount % 7 == 0
                 ? (EliteAffix)(1 + ((_mobSpawnCount / 7 - 1) % 3)) : EliteAffix.None;
             enemy.SetEliteAffix(affix);
-            enemy.InitializeStats(_baseMobHp * BigDouble.Pow(1.18, _currentStage - 1) * enemy.MobHealthMultiplier * (enemy.IsElite ? 2.2f : 1f),
-                _baseMobAtk * BigDouble.Pow(1.12, _currentStage - 1) * enemy.MobAttackMultiplier * (enemy.IsElite ? 1.2f : 1f),
-                1.2f * enemy.MobSpeedMultiplier);
+            enemy.SetRegionalVariant(ExpeditionRegions.GetEnemyVariant(_currentStage, enemy.Species == EnemySpecies.Skeleton));
+            enemy.InitializeStats(_baseMobHp * BigDouble.Pow(1.18, _currentStage - 1) * enemy.MobHealthMultiplier
+                    * enemy.RegionalHealthMultiplier * (enemy.IsElite ? 2.2f : 1f),
+                _baseMobAtk * BigDouble.Pow(1.12, _currentStage - 1) * enemy.MobAttackMultiplier
+                    * enemy.RegionalAttackMultiplier * (enemy.IsElite ? 1.2f : 1f),
+                1.2f * enemy.MobSpeedMultiplier * enemy.RegionalSpeedMultiplier);
             if (enemy.IsElite) OnEliteSpawned?.Invoke(enemy);
         }
 
@@ -183,6 +186,7 @@ namespace BerserkIdle.Combat
         {
             var hero = EnemyManager.Instance.Hero;
             ProgressionMetrics.Tick(dt);
+            if (_state == StageState.FarmingMobs) ProgressionMetrics.TickFarm(dt);
             if (hero != null && hero.IsDead) return;
             if (_state == StageState.FarmingMobs)
             {
@@ -281,7 +285,7 @@ namespace BerserkIdle.Combat
             _currentBoss = null;
 
             // Grant Stage Victory Rewards
-            BigDouble rewardGold = 100 * BigDouble.Pow(1.4, _encounterStage - 1);
+            BigDouble rewardGold = ExpeditionEconomy.BossGold(_encounterStage);
             int rewardDiamonds = (int)Math.Min(int.MaxValue, 20L + (long)_encounterStage * 5);
             LastVictoryGold = rewardGold;
             LastVictoryDiamonds = rewardDiamonds;
@@ -295,6 +299,7 @@ namespace BerserkIdle.Combat
             }
 
             OnBossFightEnded?.Invoke(_encounterStage, true);
+            if (Application.isPlaying) AudioManager.Play(AudioCue.Victory);
             if (Application.isPlaying && EnemyManager.Instance.Hero != null)
                 CombatEffects.Emit(BerserkIdle.UI.CombatEffect.Victory, (Vector2)EnemyManager.Instance.Hero.transform.position + Vector2.up * 1f);
 

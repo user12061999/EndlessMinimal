@@ -105,15 +105,12 @@ namespace BerserkIdle.Combat
             Vector3 hudWorldPos = _camera != null ? _camera.ViewportToWorldPoint(new Vector3(0.25f, 0.9f, 10f)) : enemy.transform.position;
             hudWorldPos.z = 0f;
 
-            BigDouble totalGold = 5;
-            if (StageManager.Instance != null)
-            {
-                totalGold = 5 * BigDouble.Pow(1.2, StageManager.Instance.CurrentStage - 1);
-            }
-            totalGold *= enemy.GoldRewardMultiplier;
+            BigDouble totalGold = ExpeditionEconomy.MobGold(StageManager.Instance != null ? StageManager.Instance.CurrentStage : 1)
+                * enemy.GoldRewardMultiplier;
 
             // Currency is gameplay state; animation is cosmetic and must not gate or lose rewards.
             StatManager.Instance.AddGold(totalGold);
+            ProgressionMetrics.RecordFarmGold(totalGold);
             if (enemy.DiamondReward > 0) StatManager.Instance.AddDiamonds(enemy.DiamondReward);
             if (_coinPrefab == null || _camera == null || _coinsPerKill <= 0) return;
             BigDouble goldPerCoin = totalGold / _coinsPerKill;

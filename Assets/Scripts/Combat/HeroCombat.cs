@@ -40,12 +40,17 @@ namespace BerserkIdle.Combat
         private float _comboTimer;
         private float _finisherFeedbackTimer;
         private float _counterattackTimer;
+        private float _counterattackMultiplier = CounterattackMultiplier;
         public const float CounterattackDuration = 4f;
         public const float CounterattackMultiplier = 1.5f;
+        public const float PerfectCounterattackMultiplier = 2f;
         public float CounterattackRemaining => _counterattackTimer;
-        internal void GrantDodgeCounterattack()
+        public float ActiveCounterattackMultiplier => _counterattackTimer > 0f ? _counterattackMultiplier : 1f;
+        public bool IsPerfectCounterattack => _counterattackTimer > 0f && _counterattackMultiplier == PerfectCounterattackMultiplier;
+        internal void GrantDodgeCounterattack(bool perfect = false)
         {
             _counterattackTimer = CounterattackDuration;
+            _counterattackMultiplier = perfect ? PerfectCounterattackMultiplier : CounterattackMultiplier;
             OnComboChanged?.Invoke();
         }
         public int ComboHits => _comboHits;
@@ -123,7 +128,9 @@ namespace BerserkIdle.Combat
             }
             if (_attackCooldown > 0f)
             {
-                _attackCooldown -= deltaTime;
+                float groundSpeed = StageManager.Instance != null && StageManager.Instance.CurrentBoss != null
+                    ? StageManager.Instance.CurrentBoss.GroundAttackSpeedMultiplier(transform.position) : 1f;
+                _attackCooldown -= deltaTime * groundSpeed;
             }
             if (_comboTimer > 0f)
             {
@@ -181,7 +188,8 @@ namespace BerserkIdle.Combat
             BigDouble currentAtk = isBerserk ? _baseAtk * 1.5f : _baseAtk;
             if (finisher) currentAtk *= _finisherDamageMultiplier;
             bool counterattack = _counterattackTimer > 0f;
-            if (counterattack) currentAtk *= CounterattackMultiplier;
+            bool perfectCounterattack = IsPerfectCounterattack;
+            if (counterattack) currentAtk *= _counterattackMultiplier;
 
             for (int i = 0; i < hitCount; i++)
             {
@@ -216,7 +224,8 @@ namespace BerserkIdle.Combat
                 if (Application.isPlaying)
                 {
                     CombatEffects.Emit(BerserkIdle.UI.CombatEffect.Dodge, heroPos + facingDir * 0.9f + Vector2.up * 0.65f, finisher || counterattack ? 1.4f : 0.8f);
-                    if (counterattack) BerserkIdle.UI.BattleFeedbackUI.Show("COUNTERSTRIKE +50%", false);
+                    if (counterattack) BerserkIdle.UI.BattleFeedbackUI.Show(
+                        perfectCounterattack ? "PERFECT COUNTERSTRIKE +100%" : "COUNTERSTRIKE +50%", perfectCounterattack);
                 }
                 _comboHits = finisher ? 0 : _comboHits + 1;
                 _comboTimer = finisher ? 0f : _comboWindow;

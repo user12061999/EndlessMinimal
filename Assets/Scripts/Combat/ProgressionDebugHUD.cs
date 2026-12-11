@@ -36,9 +36,10 @@ namespace BerserkIdle.Combat
                 $"Boss fight: {ProgressionMetrics.LastBossSeconds:F1}s (stage {ProgressionMetrics.LastBossStage}, {ProgressionMetrics.LastBossEndReason})\n" +
                 $"Failures: {ProgressionMetrics.BossFailures} | Retreats: {ProgressionMetrics.BossRetreats} | Deaths: {ProgressionMetrics.DeathsThisRun}\n" +
                 $"Gold/s: {BigNumberFormatter.Format(ProgressionMetrics.GoldPerSecond)}\n" +
+                $"Farm/s: {BigNumberFormatter.Format(ProgressionMetrics.FarmGoldPerSecond)} | Offline/s: {BigNumberFormatter.Format(BerserkIdle.Save.SaveSystem.Instance.OfflineGoldPerSecond)}\n" +
                 $"Wait for +10% ATK: {(upgradeWait < 0 ? "-" : BigNumberFormatter.Format(upgradeWait) + "s")}";
 
-            GUI.Box(new Rect(10, 10, 330, 130), text, _style);
+            GUI.Box(new Rect(10, 10, 390, 150), text, _style);
         }
     }
 }

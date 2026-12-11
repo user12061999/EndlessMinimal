@@ -40,13 +40,17 @@ namespace BerserkIdle.Skills
         private int _nextAutoSlot;
         private SkillVisuals _visuals;
         private StatManager _stats;
+        // Preferences follow SkillType, so moving a skill to another slot cannot enable Auto again.
+        private int _manualSkillMask;
 
         public bool AutoCast => _autoCast;
+        public int ManualSkillMask => _manualSkillMask;
         public IReadOnlyList<SkillDataSO> EquippedSkills => _equippedSkills;
 
         public event Action<int, float, float> OnSkillCooldownTick; // slot, current, max
         public event Action<int, SkillDataSO> OnSkillCast;          // slot, skill
         public event Action<bool> OnAutoCastChanged;
+        public event Action OnSkillAutoCastChanged;
 
         private void Awake()
         {
@@ -88,6 +92,33 @@ namespace BerserkIdle.Skills
             SetAutoCast(!_autoCast);
         }
 
+        public bool IsSkillAutoCastEnabled(int slot)
+        {
+            if (slot < 0 || slot >= MaxSkillSlots) return false;
+            var skill = _equippedSkills[slot];
+            return skill != null && SkillTraining.IsValid(skill.skillType)
+                && (_manualSkillMask & (1 << (int)skill.skillType)) == 0;
+        }
+
+        public bool SetSkillAutoCastEnabled(int slot, bool enabled)
+        {
+            if (!IsSkillUnlocked(slot) || !SkillTraining.IsValid(_equippedSkills[slot].skillType)) return false;
+            int bit = 1 << (int)_equippedSkills[slot].skillType;
+            int mask = enabled ? _manualSkillMask & ~bit : _manualSkillMask | bit;
+            if (mask == _manualSkillMask) return false;
+            _manualSkillMask = mask;
+            OnSkillAutoCastChanged?.Invoke();
+            return true;
+        }
+
+        public void LoadSkillAutoCastPreferences(int manualSkillMask)
+        {
+            int mask = manualSkillMask < 0 ? 0 : manualSkillMask & ((1 << SkillTraining.Count) - 1);
+            if (_manualSkillMask == mask) return;
+            _manualSkillMask = mask;
+            OnSkillAutoCastChanged?.Invoke();
+        }
+
         private void Update()
         {
             Tick(Time.deltaTime);
@@ -118,7 +149,10 @@ namespace BerserkIdle.Skills
                 var boss = StageManager.Instance != null ? StageManager.Instance.CurrentBoss : null;
                 if (boss != null && boss.IsWindingUp)
                     for (int i = 0; i < MaxSkillSlots; i++)
-                        if (IsSkillReady(i) && IsInterruptSkill(_equippedSkills[i]) && TryCastSkill(i)) return;
+                        if (IsSkillAutoCastEnabled(i) && TryInterruptBoss(i)) return;
+                if (boss != null && boss.IsInsideGroundHazard(_hero.transform.position))
+                    for (int i = 0; i < MaxSkillSlots; i++)
+                        if (IsSkillAutoCastEnabled(i) && TryDispelBossGround(i)) return;
                 // Only cast when enemies are active near Hero
                 Vector2 heroPos = _hero.transform.position;
                 var nearestEnemy = EnemyManager.Instance != null ? EnemyManager.Instance.GetNearestEnemy(heroPos, GetAutoCastRange()) : null;
@@ -162,11 +196,11 @@ namespace BerserkIdle.Skills
         private bool CanAutoCast(int slot)
         {
             var skill = _equippedSkills[slot];
-            if (skill == null || _hero == null) return false;
+            if (skill == null || _hero == null || !IsSkillAutoCastEnabled(slot)) return false;
             var stage = StageManager.Instance;
             bool bossFight = stage != null && stage.State == StageState.BossFight;
-            if (bossFight && stage.CurrentBoss != null && stage.CurrentBoss.BossAbilityEnabled
-                && IsInterruptSkill(skill) && !stage.CurrentBoss.IsWindingUp) return false;
+            if (bossFight && stage.CurrentBoss != null && stage.CurrentBoss.BossAbilityEnabled && IsInterruptSkill(skill))
+                return CanInterruptBoss(slot) || CanDispelBossGround(slot);
             if (skill.preferBoss && !bossFight) return false;
             if (skill.skillType == SkillType.BloodRush && _hero.IsBerserk) return false;
 
@@ -183,6 +217,45 @@ namespace BerserkIdle.Skills
 
         private static bool IsInterruptSkill(SkillDataSO skill) => skill != null && skill.stunDuration > 0f
             && (skill.skillType == SkillType.ThunderStrike || skill.skillType == SkillType.BerserkRoar);
+
+        public bool CanInterruptBoss(int slot)
+        {
+            var boss = StageManager.Instance != null ? StageManager.Instance.CurrentBoss : null;
+            return boss != null && boss.IsWindingUp && CanStunBoss(slot, boss);
+        }
+
+        public bool CanDispelBossGround(int slot)
+        {
+            EnsureInitialized();
+            var boss = StageManager.Instance != null ? StageManager.Instance.CurrentBoss : null;
+            return boss != null && _hero != null && boss.IsInsideGroundHazard(_hero.transform.position) && CanStunBoss(slot, boss);
+        }
+
+        private bool CanStunBoss(int slot, EnemyController boss)
+        {
+            EnsureInitialized();
+            if (!IsSkillReady(slot) || !IsInterruptSkill(_equippedSkills[slot]) || _hero == null || _hero.IsDead || _castLock > 0f)
+                return false;
+            var stage = StageManager.Instance;
+            if (stage == null || stage.State != StageState.BossFight || boss == null || boss.IsDead || !boss.gameObject.activeInHierarchy) return false;
+            float radius = _equippedSkills[slot].aoeRadius * (_heroCombat != null ? _heroCombat.AoeMultiplier : 1f);
+            return radius > 0f && (boss.Position - (Vector2)_hero.transform.position).sqrMagnitude < radius * radius;
+        }
+
+        public int GetReadyBossInterruptSlot()
+        {
+            for (int i = 0; i < MaxSkillSlots; i++)
+                if (CanInterruptBoss(i)) return i;
+            return -1;
+        }
+
+        public bool TryInterruptBoss(int slot) => CanInterruptBoss(slot) && TryCastSkill(slot);
+        public int GetReadyGroundDispelSlot()
+        {
+            for (int i = 0; i < MaxSkillSlots; i++) if (CanDispelBossGround(i)) return i;
+            return -1;
+        }
+        public bool TryDispelBossGround(int slot) => CanDispelBossGround(slot) && TryCastSkill(slot);
 
         public float GetCooldownRemaining(int slot)
         {
@@ -201,6 +274,7 @@ namespace BerserkIdle.Skills
             if (skill.skillType != SkillType.BloodRush && EnemyManager.Instance.GetNearestEnemy(_hero.transform.position, radius) == null) return false;
             _cooldownTimers[slot] = skill.cooldown;
             _castLock = Mathf.Max(0.1f, _globalCastInterval);
+            if (Application.isPlaying) AudioManager.Play(AudioCue.Skill);
             if (_visuals != null) _visuals.Play(skill, _hero.transform.position, radius);
 
             ExecuteSkillEffect(skill);

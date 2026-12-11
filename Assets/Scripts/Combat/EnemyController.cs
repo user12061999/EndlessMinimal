@@ -6,6 +6,7 @@ using BerserkIdle.Animation;
 namespace BerserkIdle.Combat
 {
     public enum EliteAffix { None, Armored, Frenzied, Regenerating }
+    public enum EnemySpecies { Goblin, Skeleton }
 
     /// <summary>
     /// Ultra-optimized mob controller designed for 100+ instances at 60 FPS.
@@ -31,6 +32,8 @@ namespace BerserkIdle.Combat
         [SerializeField, Min(0.1f)] private float _mobAttackMultiplier = 1f;
         [SerializeField, Min(0.1f)] private float _mobSpeedMultiplier = 1f;
         [SerializeField, Min(0.1f)] private float _mobGoldMultiplier = 1f;
+        [SerializeField] private EnemySpecies _species;
+        public EnemySpecies Species => _species;
         public int UnlockStage => Mathf.Max(1, _unlockStage);
         public float MobHealthMultiplier => Mathf.Max(0.1f, _mobHealthMultiplier);
         public float MobAttackMultiplier => Mathf.Max(0.1f, _mobAttackMultiplier);
@@ -62,14 +65,29 @@ namespace BerserkIdle.Combat
         private bool _bossAbilityEnabled;
         private float _heavyAttackCooldown;
         private float _windupTimer;
+        private float _activeWindupDuration;
         private Vector2 _heavyAttackCenter;
         private EnemyIntentView _intentView;
         private float _slamHealTimer;
+        private RegionalEnemyVariant _regionalVariant;
+        private RegionalBossProfile _regionalBoss;
+        private float _hazardTimer;
+        private Vector2 _hazardCenter;
         public const float HeavyAttackRadius = 2.8f;
         public const float HeavyAttackDamageMultiplier = 2.4f;
         public bool IsBoss { get; private set; }
         public bool IsEnraged { get; private set; }
         public BossTrait Trait { get; private set; }
+        public RegionalBossProfile RegionalBoss => _regionalBoss;
+        public string BossName => _regionalBoss.Name ?? "BOSS";
+        public string HeavyAttackName => _regionalBoss.AttackName ?? "GROUND SLAM";
+        public bool HasGroundHazard => IsBoss && !_isDead && gameObject.activeInHierarchy && _hazardTimer > 0f;
+        public float HazardRemaining => _hazardTimer;
+        public Vector2 HazardCenter => _hazardCenter;
+        public bool IsInsideGroundHazard(Vector2 position) => HasGroundHazard
+            && Mathf.Abs(position.x - _hazardCenter.x) <= RegionalBosses.HazardRadius;
+        public float GroundMovementMultiplier(Vector2 position) => IsInsideGroundHazard(position) ? _regionalBoss.MovementMultiplier : 1f;
+        public float GroundAttackSpeedMultiplier(Vector2 position) => IsInsideGroundHazard(position) ? _regionalBoss.AttackSpeedMultiplier : 1f;
         public bool IsGuarded => IsBoss && Trait == BossTrait.Bulwark && !_isDead
             && _stunTimer <= 0f && _vulnerabilityTimer <= 0f;
         public float GuardBreakRemaining => IsBoss && Trait == BossTrait.Bulwark
@@ -78,10 +96,18 @@ namespace BerserkIdle.Combat
         public int SlamHeals { get; private set; }
         public EliteAffix Affix => _eliteAffix;
         public bool IsElite => !IsBoss && _eliteAffix != EliteAffix.None;
+        public string RegionalVariantName => _regionalVariant.Name ?? string.Empty;
+        public bool HasRegionalVariant => _regionalVariant.IsValid && !IsBoss;
+        public Color RegionalVariantTint => _regionalVariant.Tint;
+        public float RegionalHealthMultiplier => HasRegionalVariant ? _regionalVariant.HealthMultiplier : 1f;
+        public float RegionalAttackMultiplier => HasRegionalVariant ? _regionalVariant.AttackMultiplier : 1f;
+        public float RegionalSpeedMultiplier => HasRegionalVariant ? _regionalVariant.SpeedMultiplier : 1f;
         public bool BossAbilityEnabled => IsBoss && _bossAbilityEnabled;
         public bool IsWindingUp => BossAbilityEnabled && _windupTimer > 0f && !_isDead;
         public float WindupRemaining => _windupTimer;
         public float WindupDuration => IsEnraged ? 1.1f : 1.6f;
+        public float ActiveWindupDuration => IsWindingUp ? _activeWindupDuration : WindupDuration;
+        public bool IsPerfectDodgeWindow => IsWindingUp && _windupTimer <= HeroController.PerfectDodgeWindow;
         public Vector2 HeavyAttackCenter => _heavyAttackCenter;
         public int InterruptCount { get; private set; }
         public int HeavyAttacksExecuted { get; private set; }
@@ -90,6 +116,7 @@ namespace BerserkIdle.Combat
         public float VulnerabilityRemaining => _vulnerabilityTimer;
         public float VulnerabilityBonus => _vulnerabilityTimer > 0f ? _vulnerabilityBonus : 0f;
         public float DamageTakenMultiplier => (IsElite && _eliteAffix == EliteAffix.Armored ? 0.65f : 1f)
+            * (HasRegionalVariant ? 1f - Mathf.Clamp01(_regionalVariant.DamageReduction) : 1f)
             * (IsGuarded ? BossTraits.GuardDamageMultiplier : 1f)
             * (1f + VulnerabilityBonus);
         public float GoldRewardMultiplier => MobGoldMultiplier * (IsElite ? 4f : 1f);
@@ -104,11 +131,14 @@ namespace BerserkIdle.Combat
         public void SetBoss(bool boss)
         {
             IsBoss = boss;
+            _regionalBoss = default;
+            _hazardTimer = 0f;
             Trait = BossTrait.None;
             _slamHealTimer = 0f;
             SlamHeals = 0;
             if (boss) _eliteAffix = EliteAffix.None;
             else _bossAbilityEnabled = false;
+            if (boss) ClearRegionalVariant();
             _windupTimer = 0f;
             _heavyAttackCenter = transform.position;
             if (_spawnScale != Vector3.zero)
@@ -118,11 +148,14 @@ namespace BerserkIdle.Combat
         public void Stun(float duration)
         {
             if (_isDead || duration <= 0f) return;
+            // A stun dispels the current ground effect as well as interrupting a new cast.
+            _hazardTimer = 0f;
             if (IsWindingUp)
             {
                 _windupTimer = 0f;
                 _heavyAttackCooldown = HeavyAttackRecovery;
                 InterruptCount++;
+                if (Application.isPlaying) AudioManager.Play(AudioCue.Interrupt);
                 if (Application.isPlaying) CombatEffects.Emit(BerserkIdle.UI.CombatEffect.Interrupt, Position + Vector2.up * 0.8f);
                 Expose(0.35f, 3f);
                 _animator.Play("Walk", true);
@@ -144,13 +177,38 @@ namespace BerserkIdle.Combat
             EnsureInitialized();
             _eliteAffix = !IsBoss && affix >= EliteAffix.None && affix <= EliteAffix.Regenerating ? affix : EliteAffix.None;
             transform.localScale = Vector3.one * (IsBoss ? _bossVisualScale : _visualScale * (IsElite ? 1.15f : 1f));
-            _spriteRenderer.color = _spawnColor;
+            _spriteRenderer.color = HasRegionalVariant ? _regionalVariant.Tint : _spawnColor;
             if (IsElite) EnsureIntentView();
+        }
+
+        public void SetRegionalVariant(RegionalEnemyVariant variant)
+        {
+            EnsureInitialized();
+            _regionalVariant = !IsBoss && variant.IsValid ? variant : default;
+            _spriteRenderer.color = HasRegionalVariant ? _regionalVariant.Tint : _spawnColor;
+            transform.localScale = Vector3.one * (IsBoss ? _bossVisualScale : _visualScale * (IsElite ? 1.15f : 1f));
+            if (HasRegionalVariant) EnsureIntentView();
+            else if (_intentView != null) _intentView.Hide();
+        }
+
+        private void ClearRegionalVariant()
+        {
+            _regionalVariant = default;
+            if (_spriteRenderer != null) _spriteRenderer.color = _spawnColor;
+            if (_intentView != null) _intentView.Hide();
         }
 
         public void ConfigureBossAbility(int stage)
         {
+            EnsureInitialized();
             _bossAbilityEnabled = IsBoss && stage >= 2;
+            _regionalBoss = IsBoss ? RegionalBosses.AtStage(stage) : default;
+            _hazardTimer = 0f;
+            if (IsBoss)
+            {
+                transform.localScale = Vector3.one * _bossVisualScale * _regionalBoss.Scale;
+                _spriteRenderer.color = IsEnraged ? Color.Lerp(_regionalBoss.Color, new Color(1f, 0.3f, 0.2f), 0.5f) : _regionalBoss.Color;
+            }
             Trait = IsBoss ? BossTraits.AtStage(stage) : BossTrait.None;
             _heavyAttackCooldown = 4f * (Trait == BossTrait.Ravager ? BossTraits.RavagerRecoveryMultiplier : 1f);
             _attackCooldown = Mathf.Min(_attackCooldown, AttackRecovery);
@@ -168,7 +226,8 @@ namespace BerserkIdle.Combat
 
         private float AttackRecovery => _attackInterval / ((IsEnraged ? 1.5f : 1f)
             * (Trait == BossTrait.Ravager ? BossTraits.RavagerAttackSpeed : 1f)
-            * (IsElite && _eliteAffix == EliteAffix.Frenzied ? 1.35f : 1f));
+            * (IsElite && _eliteAffix == EliteAffix.Frenzied ? 1.35f : 1f)
+            * (HasRegionalVariant ? Mathf.Max(0.1f, _regionalVariant.AttackSpeedMultiplier) : 1f));
 
         private void EnsureIntentView()
         {
@@ -224,6 +283,8 @@ namespace BerserkIdle.Combat
         public void CentralizedUpdate(float deltaTime, Vector2 heroPos)
         {
             deltaTime = Mathf.Max(0f, deltaTime);
+            TickGroundHazard(deltaTime);
+            if (!gameObject.activeInHierarchy) return;
             _slamHealTimer = Mathf.Max(0f, _slamHealTimer - deltaTime);
             if (!_isDead) transform.position = BattleLane.Position(transform.position.x, transform.position.z);
             _vulnerabilityTimer = Mathf.Max(0f, _vulnerabilityTimer - deltaTime);
@@ -318,7 +379,13 @@ namespace BerserkIdle.Combat
                     _heavyAttackCooldown = HeavyAttackRecovery;
                     _attackCooldown = AttackRecovery;
                     _animator.Play("Attack", true);
+                    if (Application.isPlaying) AudioManager.Play(AudioCue.BossImpact);
                     PlayHeavyAttackImpact();
+                    if (_regionalBoss.HazardDuration > 0f)
+                    {
+                        _hazardCenter = _heavyAttackCenter;
+                        _hazardTimer = _regionalBoss.HazardDuration;
+                    }
                     if (((Vector2)hero.transform.position - _heavyAttackCenter).sqrMagnitude <= HeavyAttackRadius * HeavyAttackRadius)
                     {
                         LastHeavyAttackHitHero = true;
@@ -346,7 +413,9 @@ namespace BerserkIdle.Combat
                 return false;
             // Lock the player's position when the warning appears so a quick dodge is possible.
             _heavyAttackCenter = hero.transform.position;
-            _windupTimer = WindupDuration;
+            _activeWindupDuration = WindupDuration;
+            _windupTimer = _activeWindupDuration;
+            if (Application.isPlaying) AudioManager.Play(AudioCue.BossWarning);
             // The baked Idle strip has transparent frames. Hold a visible attack pose instead.
             _animator.Play("Attack", true);
             _animator.ManualUpdate(0.4f);
@@ -364,6 +433,17 @@ namespace BerserkIdle.Combat
             if (cameraShake != null) cameraShake.Shake(0.16f, 0.09f);
         }
 
+        private void TickGroundHazard(float dt)
+        {
+            if (!HasGroundHazard) return;
+            float elapsed = Mathf.Min(dt, _hazardTimer);
+            var hero = EnemyManager.Instance.Hero;
+            bool hit = hero != null && !hero.IsDead && IsInsideGroundHazard(hero.transform.position);
+            _hazardTimer = Mathf.Max(0f, _hazardTimer - dt);
+            if (hit && elapsed > 0f && _regionalBoss.DamagePerSecond > 0f)
+                hero.TakeDamage(_atk * (_regionalBoss.DamagePerSecond * elapsed));
+        }
+
         /// <summary>
         /// Applies damage, triggers flash white, knockback, and handles death.
         /// </summary>
@@ -373,13 +453,15 @@ namespace BerserkIdle.Combat
             if (_isDead || damage <= 0) return;
 
             damage *= DamageTakenMultiplier;
+            if (Application.isPlaying) AudioManager.Play(isCrit ? AudioCue.Skill : AudioCue.Hit);
             if (Application.isPlaying) CombatEffects.Emit(isCrit ? BerserkIdle.UI.CombatEffect.Critical : BerserkIdle.UI.CombatEffect.Hit, Position + Vector2.up * 0.75f);
             _currentHp -= damage;
             if (IsBoss && !IsEnraged && _currentHp > 0 && _currentHp <= _maxHp * 0.35)
             {
                 IsEnraged = true;
                 _attackCooldown = Mathf.Min(_attackCooldown, AttackRecovery);
-                _spriteRenderer.color = Color.Lerp(_spawnColor, new Color(1f, 0.3f, 0.2f), 0.5f);
+                _spriteRenderer.color = Color.Lerp(IsBoss && _regionalBoss.Name != null ? _regionalBoss.Color : _spawnColor,
+                    new Color(1f, 0.3f, 0.2f), 0.5f);
             }
             TriggerFlash();
             OnDamaged?.Invoke(this, damage, isCrit);
@@ -417,6 +499,7 @@ namespace BerserkIdle.Combat
         {
             _isDead = true;
             _windupTimer = 0f;
+            _hazardTimer = 0f;
             _slamHealTimer = 0f;
             if (_intentView != null) _intentView.Hide();
             _currentHp = BigDouble.Zero;
@@ -429,6 +512,7 @@ namespace BerserkIdle.Combat
             _deathVelocity = (Vector3)(flingDir * 2.5f);
 
             _animator.Play("Dead1", true);
+            if (!IsBoss && Application.isPlaying) AudioManager.Play(AudioCue.EnemyDefeat);
             OnDeath?.Invoke(this);
         }
 
@@ -441,6 +525,9 @@ namespace BerserkIdle.Combat
             IsBoss = false;
             IsEnraged = false;
             Trait = BossTrait.None;
+            _regionalBoss = default;
+            _hazardTimer = 0f;
+            _regionalVariant = default;
             _slamHealTimer = 0f;
             SlamHeals = 0;
             _eliteAffix = EliteAffix.None;
@@ -471,11 +558,20 @@ namespace BerserkIdle.Combat
         {
             _isDead = true;
             Trait = BossTrait.None;
+            _regionalBoss = default;
+            _hazardTimer = 0f;
+            _regionalVariant = default;
             _slamHealTimer = 0f;
             SlamHeals = 0;
             _windupTimer = _vulnerabilityTimer = 0f;
             if (_intentView != null) _intentView.Hide();
             SetFlash(0f);
+        }
+
+        private void OnDisable()
+        {
+            _hazardTimer = 0f;
+            if (_intentView != null) _intentView.Hide();
         }
 
         #endregion

@@ -20,8 +20,10 @@ namespace BerserkIdle.UI
         private readonly TextMeshProUGUI[] _titles = new TextMeshProUGUI[SkillManager.MaxSkillSlots];
         private readonly TextMeshProUGUI[] _details = new TextMeshProUGUI[SkillManager.MaxSkillSlots];
         private readonly Button[] _upgrade = new Button[SkillManager.MaxSkillSlots];
+        private readonly Button[] _autoCast = new Button[SkillManager.MaxSkillSlots];
         public bool IsOpen => gameObject.activeSelf;
         public Button UpgradeButton(int slot) => slot >= 0 && slot < _upgrade.Length ? _upgrade[slot] : null;
+        public Button AutoCastButton(int slot) => slot >= 0 && slot < _autoCast.Length ? _autoCast[slot] : null;
 
         public void Build(TMP_FontAsset font, Sprite buttonSprite)
         {
@@ -45,7 +47,7 @@ namespace BerserkIdle.UI
             _gold.alignment = TextAlignmentOptions.MidlineRight;
             Button("Close", panel, 0.81f, 0.95f, 0.97f, 0.99f, "CLOSE").onClick.AddListener(Close);
             Label("Introduction", panel, 0.035f, 0.90f, 0.97f, 0.947f, 23).text =
-                "Train each skill from Lv.1 to Lv.10. Preview the next level before spending gold.";
+                "Train Lv.1 to 10 (+10% base damage/level). Choose Auto or manual casting for each skill.";
             for (int i = 0; i < SkillManager.MaxSkillSlots; i++)
             {
                 int slot = i;
@@ -55,12 +57,13 @@ namespace BerserkIdle.UI
                 _titles[i] = Label("Name", row, 0.025f, 0.70f, 0.71f, 0.98f, 27);
                 _titles[i].enableWordWrapping = false;
                 _details[i] = Label("Preview", row, 0.025f, 0.04f, 0.71f, 0.69f, 23);
-                _upgrade[i] = Button("Upgrade", row, 0.735f, 0.23f, 0.975f, 0.77f, "UPGRADE");
+                _autoCast[i] = Button("SkillAutoCast", row, 0.735f, 0.65f, 0.975f, 0.96f, "AUTO: ON");
+                _autoCast[i].onClick.AddListener(() => ToggleSkillAutoCast(slot));
+                _upgrade[i] = Button("Upgrade", row, 0.735f, 0.05f, 0.975f, 0.59f, "UPGRADE");
                 _upgrade[i].GetComponent<Image>().color = new Color(0.23f, 0.58f, 0.38f);
                 _upgrade[i].onClick.AddListener(() => Upgrade(slot));
             }
             _hint = Label("Hint", panel, 0.035f, 0.015f, 0.97f, 0.10f, 22);
-            _hint.text = "Each level adds 10% of base skill damage. Blood Rush also gains 0.5s of speed boost.\nUpgrading keeps current cooldowns and active effects. Stun duration stays the same.";
             CasualUI.Apply(transform);
         }
 
@@ -82,6 +85,11 @@ namespace BerserkIdle.UI
             if (_stats == null) return;
             _stats.OnCurrenciesChanged += Refresh;
             _stats.OnSkillTrainingChanged += Refresh;
+            if (_skills != null)
+            {
+                _skills.OnSkillAutoCastChanged += Refresh;
+                _skills.OnAutoCastChanged += GlobalAutoChanged;
+            }
             if (_stage != null) _stage.OnStageChanged += StageChanged;
         }
 
@@ -90,10 +98,16 @@ namespace BerserkIdle.UI
             if (_stats == null) return;
             _stats.OnCurrenciesChanged -= Refresh;
             _stats.OnSkillTrainingChanged -= Refresh;
+            if (_skills != null)
+            {
+                _skills.OnSkillAutoCastChanged -= Refresh;
+                _skills.OnAutoCastChanged -= GlobalAutoChanged;
+            }
             if (_stage != null) _stage.OnStageChanged -= StageChanged;
         }
 
         private void StageChanged(int stage) => Refresh();
+        private void GlobalAutoChanged(bool enabled) => Refresh();
 
         private void Update()
         {
@@ -104,6 +118,9 @@ namespace BerserkIdle.UI
         {
             if (_stats == null || _gold == null) return;
             _gold.text = "GOLD: " + BigNumberFormatter.Format(_stats.Gold);
+            _hint.text = "AUTO uses selected skills; MANUAL ONLY reserves them for taps.\n"
+                + "Keep both stun skills manual to practice Perfect Dodge. Global Auto: " + (_skills != null && _skills.AutoCast ? "ON." : "OFF.")
+                + "\nTraining keeps cooldowns and active effects; Blood Rush gains 0.5s/level.";
             for (int i = 0; i < _upgrade.Length; i++)
             {
                 var skill = _skills != null && i < _skills.EquippedSkills.Count ? _skills.EquippedSkills[i] : null;
@@ -113,11 +130,18 @@ namespace BerserkIdle.UI
                     _details[i].text = "No skill assigned.";
                     _upgrade[i].interactable = false;
                     _upgrade[i].GetComponentInChildren<TextMeshProUGUI>().text = "UNAVAILABLE";
+                    _autoCast[i].interactable = false;
+                    _autoCast[i].GetComponentInChildren<TextMeshProUGUI>().text = "UNAVAILABLE";
+                    CasualUI.SetButtonTone(_autoCast[i], ButtonTone.Disabled);
                     continue;
                 }
                 int level = _stats.GetSkillLevel(skill.skillType);
                 bool maximum = level >= SkillTraining.MaxLevel;
                 bool unlocked = _skills.IsSkillUnlocked(i);
+                bool automatic = _skills.IsSkillAutoCastEnabled(i);
+                _autoCast[i].interactable = unlocked;
+                _autoCast[i].GetComponentInChildren<TextMeshProUGUI>().text = !unlocked ? "LOCKED" : automatic ? "AUTO: ON" : "MANUAL ONLY";
+                CasualUI.SetButtonTone(_autoCast[i], !unlocked ? ButtonTone.Disabled : automatic ? ButtonTone.Success : ButtonTone.Standard);
                 double damage = skill.damageMultiplier * SkillTraining.DamageMultiplier(level);
                 double nextDamage = skill.damageMultiplier * SkillTraining.DamageMultiplier(level + 1);
                 _titles[i].text = skill.skillName.ToUpperInvariant() + $" · Lv.{level}/{SkillTraining.MaxLevel}";
@@ -142,6 +166,12 @@ namespace BerserkIdle.UI
             var skill = _skills != null && slot >= 0 && slot < _skills.EquippedSkills.Count ? _skills.EquippedSkills[slot] : null;
             if (_stats != null && _stats.TryUpgradeSkill(skill)) SaveSystem.Instance.SaveGame();
             Refresh();
+        }
+
+        private void ToggleSkillAutoCast(int slot)
+        {
+            if (_skills != null && _skills.SetSkillAutoCastEnabled(slot, !_skills.IsSkillAutoCastEnabled(slot)))
+                SaveSystem.Instance.SaveGame();
         }
 
         private RectTransform Area(string name, Transform parent, float left, float bottom, float right, float top)

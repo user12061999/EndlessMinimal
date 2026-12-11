@@ -202,7 +202,7 @@ public static class GameplayValidation
         stats.LoadFromSave(1000, 300, 1, 1, 0, null, null);
         UpgradeQuote quote = stats.GetUpgradeQuote(TrainingStat.Attack, 10);
         double expected = 0;
-        for (int i = 0; i < 10; i++) expected += 10 * Math.Pow(1.1, i);
+        for (int i = 0; i < 10; i++) expected += 10 * Math.Pow(1.08, i);
         Check(quote.Count == 10 && Math.Abs((double)quote.Cost - expected) < 0.00001, "Bulk price equals ten sequential purchases");
         int notifications = 0;
         Action onStats = () => notifications++;
@@ -214,7 +214,7 @@ public static class GameplayValidation
 
         stats.LoadFromSave(22, 300, 1, 1, 0, null, null);
         Check(stats.PurchaseUpgrades(TrainingStat.Health, 10) == 2 && stats.HpLevel == 3, "x10 buys the affordable part of the batch");
-        Check(Math.Abs((double)stats.Gold - 1) < 0.00001, "Partial batch leaves correct change");
+        Check(Math.Abs((double)stats.Gold - 1.2) < 0.00001, "Partial batch leaves correct change");
         Check(stats.PurchaseUpgrades(TrainingStat.Health, 10) == 0 && stats.Gold >= 0, "Unaffordable batch cannot consume gold");
 
         stats.LoadFromSave(750, 300, 1, 1, 0, null, null);

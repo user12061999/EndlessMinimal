@@ -260,10 +260,10 @@ public static class BossTraitValidation
             int diamonds = _stats.Diamonds, bossKills = _stats.GetGoalProgress(ExpeditionGoal.Bosses);
             boss.TakeDamage(boss.MaxHp * 100, false, Vector2.zero);
             Check(_stage.CurrentStage == stage + 1 && _stage.State == StageState.FarmingMobs
-                && _stats.Gold == gold + 100 * BigDouble.Pow(1.4, stage - 1)
+                && _stats.Gold == gold + ExpeditionEconomy.BossGold(stage)
                 && _stats.Diamonds == diamonds + 20 + stage * 5
                 && _stats.GetGoalProgress(ExpeditionGoal.Bosses) == bossKills + 1,
-                "Trait victories keep the original reward and progression transaction: " + expected);
+                "Trait victories use the shared economy reward and progression transaction: " + expected);
             boss.OnDespawn();
             boss.OnSpawn();
             Check(boss.Trait == BossTrait.None && !boss.IsGuarded && boss.DamageTakenMultiplier == 1

@@ -18,8 +18,17 @@ namespace BerserkIdle.UI
         private StageManager _stage;
         private HeroController _hero;
         private float _refreshTimer;
-        private enum GuideAction { None, Training, Equipment, Summon, Party, Goals, Claim, Challenge, Resume, AutoSkills, ViewLoot, Dodge, SkillTraining, Loadouts }
+        private RectTransform _timingTrack;
+        private Image _timingFill, _perfectZone;
+        private TextMeshProUGUI _timingLabel;
+        private ButtonTone _actionTone = ButtonTone.Disabled;
+        private enum GuideAction { None, Training, Equipment, Summon, Party, Goals, Claim, Challenge, Resume, AutoSkills, ViewLoot, Dodge, SkillTraining, Loadouts, Interrupt, Dispel }
         private GuideAction _currentAction;
+        private int _interruptSlot = -1;
+        private SkillDataSO _interruptSkill;
+        private EnemyController _actionBoss;
+        private uint _actionBossVersion;
+        private int _actionStartingImpacts, _actionStartingInterrupts;
         public Button ActionButton => _action;
         public string Title => _title != null ? _title.text : "";
 
@@ -62,6 +71,20 @@ namespace BerserkIdle.UI
             _actionLabel.enableAutoSizing = true;
             _actionLabel.alignment = TextAlignmentOptions.Center;
             _actionLabel.raycastTarget = false;
+            _timingTrack = Area("SlamTiming", 0.02f, 0.025f, 0.75f, 0.26f);
+            var timingBackground = _timingTrack.gameObject.AddComponent<Image>();
+            timingBackground.color = CasualUI.Navy;
+            timingBackground.raycastTarget = false;
+            _timingFill = TimingImage("Elapsed", _timingTrack, new Color(0.75f, 0.18f, 0.12f));
+            _perfectZone = TimingImage("PerfectWindow", _timingTrack, new Color(1f, 0.82f, 0.3f, 0.45f));
+            _perfectZone.rectTransform.anchorMax = new Vector2(1, 0.38f);
+            _timingLabel = Label("SlamTimingLabel", font, 0, 0, 1, 1, 17);
+            _timingLabel.rectTransform.SetParent(_timingTrack, false);
+            _timingLabel.rectTransform.anchorMin = new Vector2(0, 0.22f);
+            _timingLabel.rectTransform.offsetMin = new Vector2(4, 0);
+            _timingLabel.rectTransform.offsetMax = new Vector2(-4, 0);
+            _timingLabel.alignment = TextAlignmentOptions.Center;
+            _timingTrack.gameObject.SetActive(false);
             CasualUI.Apply(transform);
         }
 
@@ -76,7 +99,8 @@ namespace BerserkIdle.UI
         private void Update()
         {
             _refreshTimer -= Time.unscaledDeltaTime;
-            if (_refreshTimer > 0) return;
+            bool charging = _stage != null && _stage.CurrentBoss != null && _stage.CurrentBoss.IsWindingUp;
+            if (_refreshTimer > 0 && !charging) return;
             _refreshTimer = 0.2f;
             Refresh();
         }
@@ -84,6 +108,10 @@ namespace BerserkIdle.UI
         public void Refresh()
         {
             if (_stats == null || _stage == null || _title == null) return;
+            RefreshTiming();
+            _interruptSlot = -1;
+            _interruptSkill = null;
+            _actionBoss = null;
             if (_hero != null && _hero.IsDead)
             {
                 Show("RECOVERING", $"Respawn in {_hero.RespawnRemaining:F1}s. Training HP improves survival.", "TRAIN HP", GuideAction.Training);
@@ -97,25 +125,58 @@ namespace BerserkIdle.UI
                 bool manual = skills != null && !skills.AutoCast;
                 if (charging && _hero != null && _hero.IsDodging)
                 {
-                    Show("DODGING GROUND SLAM", "Holding outside the warning until impact. Combat resumes automatically.", "DODGING", GuideAction.None);
+                    Show("DODGING " + boss.HeavyAttackName, "Holding outside the warning until impact. Combat resumes automatically.", "DODGING", GuideAction.None);
                     return;
                 }
                 if (charging && _hero != null && _hero.CanDodge)
                 {
-                    Show("GROUND SLAM · DODGE NOW", "Backstep out of the danger area, or interrupt with a stun skill.", "DODGE", GuideAction.Dodge);
+                    RememberBossAction(boss);
+                    Show(boss.HeavyAttackName + (boss.IsPerfectDodgeWindow ? " · PERFECT DODGE NOW" : " · DODGE NOW"),
+                        boss.IsPerfectDodgeWindow ? "Escape before impact for a +100% sword counter. A late dodge can still be hit."
+                            : "Dodge for a +50% counter, or time the final 0.5s for +100%. Stuns interrupt.",
+                        boss.IsPerfectDodgeWindow ? "PERFECT\nDODGE" : "DODGE", GuideAction.Dodge);
                     return;
                 }
-                if (charging && _hero != null && _hero.DodgeRemaining > 0f && !manual)
+                if (charging)
                 {
-                    Show("BOSS IS CHARGING", "Dodge is cooling down. Use a stun skill or stay outside the red area.",
-                        $"DODGE\n{_hero.DodgeRemaining:F1}s", GuideAction.None);
+                    bool outside = _hero != null && Mathf.Abs(_hero.transform.position.x - boss.HeavyAttackCenter.x) > EnemyController.HeavyAttackRadius;
+                    if (outside)
+                        Show("OUTSIDE " + boss.HeavyAttackName, "You are outside the locked impact area. Keep clear until the warning ends.", "SAFE", GuideAction.None);
+                    else if (skills != null && (_interruptSlot = skills.GetReadyBossInterruptSlot()) >= 0)
+                    {
+                        _interruptSkill = skills.EquippedSkills[_interruptSlot];
+                        RememberBossAction(boss);
+                        Show("DODGE RECOVERING · INTERRUPT NOW", _interruptSkill.skillName + " stops Slam and exposes the boss for +35% damage.",
+                            "INTERRUPT", GuideAction.Interrupt);
+                    }
+                    else
+                        Show(boss.HeavyAttackName + " · DEFENSE RECOVERING", "No stun ready in range. Watch skill cooldowns and stay clear of the warning.",
+                            _hero != null && _hero.DodgeRemaining > 0f ? $"DODGE\n{_hero.DodgeRemaining:F1}s" : "NOT READY", GuideAction.None);
                     return;
                 }
                 bool hasTrait = boss != null && boss.Trait != BossTrait.None;
+                if (boss != null && boss.HasGroundHazard)
+                {
+                    bool inside = _hero != null && boss.IsInsideGroundHazard(_hero.transform.position);
+                    if (inside && skills != null && (_interruptSlot = skills.GetReadyGroundDispelSlot()) >= 0)
+                    {
+                        _interruptSkill = skills.EquippedSkills[_interruptSlot];
+                        RememberBossAction(boss);
+                        Show(boss.RegionalBoss.HazardName + " · CLEAR GROUND", _interruptSkill.skillName
+                            + " stuns the boss and removes the ground effect.", "CLEAR\nGROUND", GuideAction.Dispel);
+                        return;
+                    }
+                    Show(boss.RegionalBoss.HazardName + $" · {boss.HazardRemaining:F1}s", inside ? boss.RegionalBoss.Hint
+                        : "Holding clear of the ground effect. Skills can still hit; combat resumes when safe.",
+                        inside ? "USE STUN" : "SAFE", GuideAction.None);
+                    return;
+                }
                 var combat = _hero != null ? _hero.GetComponent<HeroCombat>() : null;
                 if (!charging && combat != null && combat.CounterattackRemaining > 0f)
                 {
-                    Show("DODGE SUCCESS · COUNTER READY", "Your next sword strike deals +50% damage. Close in before the 4s window ends.",
+                    bool perfect = combat.IsPerfectCounterattack;
+                    Show(perfect ? "PERFECT DODGE · COUNTER +100%" : "DODGE SUCCESS · COUNTER READY",
+                        $"Next sword hit: +{(perfect ? 100 : 50)}% damage · {combat.CounterattackRemaining:F1}s left. Close in to strike.",
                         manual ? "AUTO SKILLS" : "COUNTER READY", manual ? GuideAction.AutoSkills : GuideAction.None);
                     return;
                 }
@@ -124,6 +185,7 @@ namespace BerserkIdle.UI
                     : hasTrait && boss.Trait == BossTrait.Bulwark && boss.GuardBreakRemaining > 0f
                     ? $"GUARD BROKEN · {boss.GuardBreakRemaining:F1}s. Use damage skills before its armor returns."
                     : hasTrait ? BossTraits.Hint(boss.Trait)
+                    : boss != null && boss.RegionalBoss.HazardDuration > 0f ? boss.RegionalBoss.Hint
                     : $"Win within {_stage.BossTimeRemaining:F1}s, or retreat to prepare your build.",
                     manual ? "AUTO SKILLS" : "FIGHTING", manual ? GuideAction.AutoSkills : GuideAction.None);
                 return;
@@ -192,16 +254,73 @@ namespace BerserkIdle.UI
             _actionLabel.text = label;
             _currentAction = action;
             _action.interactable = action != GuideAction.None;
+            var tone = action == GuideAction.None ? ButtonTone.Disabled
+                : action == GuideAction.Claim || action == GuideAction.Interrupt || action == GuideAction.Dispel || (action == GuideAction.Dodge && _stage.CurrentBoss.IsPerfectDodgeWindow)
+                ? ButtonTone.Primary : ButtonTone.Standard;
+            if (_actionTone != tone) { CasualUI.SetButtonTone(_action, tone); _actionTone = tone; }
+        }
+
+        private void RefreshTiming()
+        {
+            var boss = _stage.State == StageState.BossFight ? _stage.CurrentBoss : null;
+            bool visible = boss != null && boss.IsWindingUp && (_hero == null || !_hero.IsDead);
+            _timingTrack.gameObject.SetActive(visible);
+            _title.rectTransform.anchorMin = new Vector2(0.02f, visible ? 0.64f : 0.53f);
+            _description.rectTransform.anchorMin = new Vector2(0.02f, visible ? 0.28f : 0.08f);
+            _description.rectTransform.anchorMax = new Vector2(0.75f, visible ? 0.62f : 0.51f);
+            if (!visible) return;
+            float duration = Mathf.Max(0.01f, boss.ActiveWindupDuration);
+            float elapsed = 1f - Mathf.Clamp01(boss.WindupRemaining / duration);
+            _timingFill.rectTransform.anchorMax = new Vector2(elapsed, 0.38f);
+            _timingFill.color = boss.IsPerfectDodgeWindow ? CasualUI.Gold : new Color(0.75f, 0.18f, 0.12f);
+            _perfectZone.rectTransform.anchorMin = new Vector2(1f - Mathf.Clamp01(HeroController.PerfectDodgeWindow / duration), 0);
+            _timingLabel.text = boss.IsPerfectDodgeWindow ? $"PERFECT WINDOW · {boss.WindupRemaining:F1}s"
+                : $"{boss.HeavyAttackName} {boss.WindupRemaining:F1}s · GOLD = PERFECT";
+        }
+
+        private Image TimingImage(string name, Transform parent, Color color)
+        {
+            var image = new GameObject(name, typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            image.gameObject.layer = gameObject.layer;
+            image.transform.SetParent(parent, false);
+            image.rectTransform.anchorMin = Vector2.zero;
+            image.rectTransform.anchorMax = Vector2.one;
+            image.rectTransform.offsetMin = image.rectTransform.offsetMax = Vector2.zero;
+            image.color = color;
+            image.raycastTarget = false;
+            return image;
+        }
+
+        private void RememberBossAction(EnemyController boss)
+        {
+            _actionBoss = boss;
+            _actionBossVersion = boss.SpawnVersion;
+            _actionStartingImpacts = boss.HeavyAttacksExecuted;
+            _actionStartingInterrupts = boss.InterruptCount;
         }
 
         private void Act()
         {
             // Evaluate again so a boss spawn, death, or last-moment claim cannot use a stale action.
             var requested = _currentAction;
+            int requestedSlot = _interruptSlot;
+            var requestedSkill = _interruptSkill;
+            var requestedBoss = _actionBoss;
+            uint requestedVersion = _actionBossVersion;
+            int requestedImpacts = _actionStartingImpacts, requestedInterrupts = _actionStartingInterrupts;
             Refresh();
             var action = _currentAction;
             if (requested != action) return;
+            if ((action == GuideAction.Dodge || action == GuideAction.Interrupt || action == GuideAction.Dispel)
+                && (requestedBoss != _actionBoss || requestedVersion != _actionBossVersion
+                    || requestedImpacts != _actionStartingImpacts || requestedInterrupts != _actionStartingInterrupts)) return;
             if (action == GuideAction.Dodge && _hero != null) _hero.TryDodge();
+            else if (action == GuideAction.Interrupt || action == GuideAction.Dispel)
+            {
+                if (requestedSlot != _interruptSlot || requestedSkill != _interruptSkill) return;
+                if (action == GuideAction.Dispel) SkillManager.Instance.TryDispelBossGround(_interruptSlot);
+                else SkillManager.Instance.TryInterruptBoss(_interruptSlot);
+            }
             else if (action == GuideAction.SkillTraining || action == GuideAction.Loadouts) AdventureNavigation.Follow(_stats.AdventureClaims);
             else if (action == GuideAction.ViewLoot && UIManager.Instance != null)
             {

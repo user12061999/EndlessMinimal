@@ -490,8 +490,13 @@ namespace BerserkIdle.Editor
                 bool combatEffect = tr.name.StartsWith("EpicFX_", StringComparison.Ordinal) && tr.parent != null
                     && tr.parent.GetComponent<CombatEffects>() != null;
                 bool battleFeedback = tr.GetComponent<BattleFeedbackUI>() != null;
+                bool audioSettings = tr.GetComponent<AudioSettingsPanelUI>() != null
+                    || tr.name == "Combat Audio" && tr.GetComponent<AudioManager>() != null
+                    || tr.name == "SettingsButton" && tr.parent != null && tr.parent.GetComponent<TopHeaderUI>() != null;
+                bool manualSkillBadge = tr.name == "ManualSkillBadge" && tr.parent != null
+                    && tr.parent.GetComponent<SkillSlotUI>() != null;
                 bool oldGhost = tr.name == "GhostFrame" && tr.parent == null && tr.GetComponent<SpriteRenderer>() != null;
-                if (poolRoot || clone || partyPanel || partyTab || goalsPanel || goalsTab || itemDetails || equipmentLoadouts || loadoutsButton || adventureGuide || adventureJournal || automaticTraining || skillTraining || qualityFilter || inventorySearch || skillPulse || combatEffect || battleFeedback || oldGhost) candidates.Add(tr.gameObject);
+                if (poolRoot || clone || partyPanel || partyTab || goalsPanel || goalsTab || itemDetails || equipmentLoadouts || loadoutsButton || adventureGuide || adventureJournal || automaticTraining || skillTraining || qualityFilter || inventorySearch || skillPulse || combatEffect || battleFeedback || manualSkillBadge || oldGhost || audioSettings) candidates.Add(tr.gameObject);
             }
             var roots = new List<GameObject>();
             foreach (var candidate in candidates)

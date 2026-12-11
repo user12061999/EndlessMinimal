@@ -87,7 +87,7 @@ namespace BerserkIdle.UI
 
             if (_durationText != null)
             {
-                _durationText.text = $"Time away: {durationStr}";
+                _durationText.text = $"Time rewarded: {durationStr} · max 12h\n60% of estimated farm gold; based on your build.";
             }
 
             if (_goldRewardText != null)

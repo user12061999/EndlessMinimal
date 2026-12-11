@@ -58,6 +58,7 @@ namespace BerserkIdle.UI
                 sm.OnSkillCooldownTick += HandleCooldownTick;
                 sm.OnSkillCast += HandleSkillCast;
                 sm.OnAutoCastChanged += UpdateAutoVisual;
+                sm.OnSkillAutoCastChanged += RefreshSkillAutomation;
                 UpdateAutoVisual(sm.AutoCast);
             }
             _stage = StageManager.Instance;
@@ -74,6 +75,7 @@ namespace BerserkIdle.UI
                 sm.OnSkillCooldownTick -= HandleCooldownTick;
                 sm.OnSkillCast -= HandleSkillCast;
                 sm.OnAutoCastChanged -= UpdateAutoVisual;
+                sm.OnSkillAutoCastChanged -= RefreshSkillAutomation;
             }
             if (_stage != null) _stage.OnStageChanged -= RefreshUnlocks;
         }
@@ -96,6 +98,16 @@ namespace BerserkIdle.UI
                 }
             }
             _unlockedMask = mask;
+            RefreshSkillAutomation();
+            RefreshInterrupts();
+        }
+
+        private void RefreshSkillAutomation()
+        {
+            if (_skills == null) return;
+            for (int i = 0; i < _slots.Length; i++)
+                if (_slots[i] != null) _slots[i].SetManualOnly(!_skills.IsSkillAutoCastEnabled(i));
+            UpdateAutoVisual(_skills.AutoCast);
         }
 
         private void OnSlotClicked(int slotIndex)
@@ -117,9 +129,17 @@ namespace BerserkIdle.UI
 
         private void Update()
         {
+            RefreshInterrupts();
             if (_feedbackTimer <= 0) return;
             _feedbackTimer -= Time.unscaledDeltaTime;
             if (_feedbackTimer <= 0 && _castFeedbackText != null) _castFeedbackText.text = "";
+        }
+
+        public void RefreshInterrupts()
+        {
+            if (_skills == null) return;
+            for (int i = 0; i < _slots.Length; i++)
+                if (_slots[i] != null) _slots[i].SetInterruptReady(_skills.CanInterruptBoss(i));
         }
 
         private void OnAutoToggleClicked()
@@ -145,12 +165,21 @@ namespace BerserkIdle.UI
             {
                 _slots[slot].UpdateCooldown(skill.cooldown, skill.cooldown);
             }
+            RefreshInterrupts();
         }
 
         private void UpdateAutoVisual(bool isAuto)
         {
+            int unlocked = 0, automatic = 0;
+            if (_skills != null)
+                for (int i = 0; i < SkillManager.MaxSkillSlots; i++)
+                    if (_skills.IsSkillUnlocked(i))
+                    {
+                        unlocked++;
+                        if (_skills.IsSkillAutoCastEnabled(i)) automatic++;
+                    }
             if (_autoToggleBtn != null)
-                CasualUI.SetButtonTone(_autoToggleBtn, isAuto ? ButtonTone.Success : ButtonTone.Standard);
+                CasualUI.SetButtonTone(_autoToggleBtn, isAuto && automatic > 0 ? ButtonTone.Success : ButtonTone.Standard);
             if (_autoStatusBg != null)
             {
                 _autoStatusBg.color = isAuto ? _autoOnColor : _autoOffColor;
@@ -158,7 +187,7 @@ namespace BerserkIdle.UI
 
             if (_autoStatusText != null)
             {
-                _autoStatusText.text = isAuto ? "AUTO: ON" : "AUTO: OFF";
+                _autoStatusText.text = !isAuto ? "AUTO: OFF" : automatic == unlocked ? "AUTO: ON" : $"AUTO\n{automatic}/{unlocked}";
             }
         }
     }

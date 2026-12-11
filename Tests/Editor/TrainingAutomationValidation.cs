@@ -92,10 +92,10 @@ public static class TrainingAutomationValidation
         _stats.SetTrainingAutomation(TrainingAutomationMode.Off);
         _stats.AddGold(10000, false);
         Check(!_stats.TickTrainingAutomation(100) && _stats.AtkLevel == 2, "Turning automation off stops spending immediately");
-        BigDouble enormousPrice = 10 * BigDouble.Pow(1.1, 9999);
-        _stats.LoadFromSave(enormousPrice, 300, 10000, 1, 0, null, null);
+        BigDouble enormousPrice = 10 * BigDouble.Pow(1.08, 19999);
+        _stats.LoadFromSave(enormousPrice, 300, 20000, 1, 0, null, null);
         _stats.SetTrainingAutomation(TrainingAutomationMode.Attack);
-        Check(!_stats.TickTrainingAutomation(2) && _stats.Gold == enormousPrice && _stats.AtkLevel == 10000,
+        Check(!_stats.TickTrainingAutomation(2) && _stats.Gold == enormousPrice && _stats.AtkLevel == 20000,
             "The gold reserve cannot disappear through rounding when the price exceeds double range");
         _stats.AddGold(enormousPrice, false);
         Check(_stats.TickTrainingAutomation(2) && _stats.Gold >= TrainingAutomation.GoldReserve,

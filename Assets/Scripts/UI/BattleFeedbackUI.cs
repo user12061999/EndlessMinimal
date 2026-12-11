@@ -66,7 +66,8 @@ namespace BerserkIdle.UI
             _instance.transform.localScale = Vector3.one;
         }
         private void Berserk(bool enabled) { if (enabled) Show("BERSERK UNLEASHED"); }
-        private void Dodge() => Show("DODGE!  NEXT STRIKE +50%", false);
+        private void Dodge() => Show(_combat != null && _combat.IsPerfectCounterattack
+            ? "PERFECT DODGE!  NEXT STRIKE +100%" : "DODGE!  NEXT STRIKE +50%", _combat != null && _combat.IsPerfectCounterattack);
         private void Combo() { if (_combat.ShowingFinisher) Show("FINISHER!  ARMOR BREAK"); }
         private void BossEnded(int stage, bool victory) { if (victory) Show("STAGE " + stage + " CLEAR!"); }
         private void OnDisable() { if (_instance == this) Dismiss(); }

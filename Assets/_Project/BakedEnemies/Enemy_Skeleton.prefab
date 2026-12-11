@@ -178,6 +178,7 @@ MonoBehaviour:
   _mobAttackMultiplier: 1.15
   _mobSpeedMultiplier: 0.85
   _mobGoldMultiplier: 1.5
+  _species: 1
   _spriteRenderer: {fileID: 0}
   _animator: {fileID: 0}
   _collider: {fileID: 0}

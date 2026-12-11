@@ -24,7 +24,7 @@ using UnityEngine.EventSystems;
 [InitializeOnLoad]
 public static class CombatPlayValidation
 {
-    private enum Phase { Start, GachaPull, GachaResults, InventoryAndBoss, RespawnAndTimeout, MilestoneLoot, MilestoneDetails, Party, Goals, QualityPreviewOpen, QualityPreview, Progression, Collection, FullInventory, InventorySearch, SearchRestored, SearchDetails, SearchReset, EquipReusedItem, ItemDetails, ItemDetailsClosed, ItemDetailsBackdrop, LoadoutsOpen, LoadoutsActions, LoadoutsClose, SkillTrainingOpen, SkillTrainingActions, SkillTrainingClose, JournalOpen, JournalActions, JournalClose, JournalReopened, Finish }
+    private enum Phase { Start, AudioControls, AudioReopened, GachaPull, GachaResults, InventoryAndBoss, RespawnAndTimeout, MilestoneLoot, MilestoneDetails, Party, Goals, QualityPreviewOpen, QualityPreview, Progression, Collection, FullInventory, InventorySearch, SearchRestored, SearchDetails, SearchReset, EquipReusedItem, ItemDetails, ItemDetailsClosed, ItemDetailsBackdrop, LoadoutsOpen, LoadoutsActions, LoadoutsClose, SkillTrainingOpen, SkillTrainingActions, SkillTrainingClose, JournalOpen, JournalActions, JournalClose, JournalReopened, Finish }
 
     private const string RunningKey = "BerserkIdle.PlayValidation.Running";
     private static double _deadline;
@@ -55,6 +55,9 @@ public static class CombatPlayValidation
     private static int _milestoneLootCopies;
     private static string _searchedItemId;
     private static int _trainedMageLevel = 1;
+    private static bool _originalMusicEnabled, _originalSfxEnabled;
+    private static float _originalMusicVolume, _originalSfxVolume;
+    private static NavTab _audioOpeningTab;
 
     static CombatPlayValidation()
     {
@@ -94,6 +97,8 @@ public static class CombatPlayValidation
             if (EditorApplication.timeSinceStartup > _deadline) throw new Exception("Play validation exceeded its time limit.");
             if (!EditorApplication.isPlaying || EditorApplication.isCompiling || Time.frameCount < 4) return;
             if (_phase == Phase.Start) Begin();
+            else if (_phase == Phase.AudioControls && Time.frameCount >= _waitFrame) ValidateAudioControls();
+            else if (_phase == Phase.AudioReopened && Time.frameCount >= _waitFrame) FinishAudioControls();
             else if (_phase == Phase.GachaPull && Time.frameCount >= _waitFrame) ValidateGachaPull();
             else if (_phase == Phase.GachaResults && Time.frameCount >= _waitFrame) ValidateGachaResults();
             else if (_phase == Phase.InventoryAndBoss && Time.frameCount >= _waitFrame) ValidateInventoryAndBoss();
@@ -250,9 +255,10 @@ public static class CombatPlayValidation
         Check(!GetWorldRect(guide.transform as RectTransform).Overlaps(GetWorldRect(skillBar.transform as RectTransform)),
             "The journey strip stays above the existing skill controls");
 
-        _ui.SwitchTab(NavTab.Gacha);
+        _audioOpeningTab = _ui.CurrentTab;
+        ClickUI(_ui.SettingsButton);
         _waitFrame = Time.frameCount + 4;
-        _phase = Phase.GachaPull;
+        _phase = Phase.AudioControls;
     }
 
     private static void ValidateGachaPull()
@@ -275,6 +281,85 @@ public static class CombatPlayValidation
             "A completed summon saves its spent currency and all rewards before presenting results");
         _waitFrame = Time.frameCount + 4;
         _phase = Phase.GachaResults;
+    }
+
+    private static void ValidateAudioControls()
+    {
+        var audio = AudioManager.Instance;
+        var popup = _ui.AudioSettingsPanel;
+        Check(audio != null && audio.HasMusic && audio.VoiceCountCreated == 8
+            && UnityEngine.Object.FindObjectsOfType<AudioListener>().Length == 1,
+            "The actual scene creates one ambient player, eight reusable effect voices and one listener");
+        _originalMusicEnabled = audio.MusicEnabled;
+        _originalSfxEnabled = audio.SfxEnabled;
+        _originalMusicVolume = audio.MusicVolume;
+        _originalSfxVolume = audio.SfxVolume;
+        var stageText = Get<TextMeshProUGUI>(UnityEngine.Object.FindObjectOfType<TopHeaderUI>(), "_stageText");
+        Canvas.ForceUpdateCanvases();
+        Check(_ui.SettingsButton != null && !GetWorldRect(stageText.rectTransform).Overlaps(GetWorldRect((RectTransform)_ui.SettingsButton.transform)),
+            "The AUDIO button has its own touch target clear of the stage title");
+        Check(popup != null && popup.IsOpen && _ui.CurrentTab == _audioOpeningTab,
+            "A real pointer click opens audio settings while retaining the current gameplay tab");
+        Canvas.ForceUpdateCanvases();
+        foreach (var label in popup.GetComponentsInChildren<TextMeshProUGUI>())
+        {
+            label.ForceMeshUpdate();
+            Check(!label.isTextOverflowing, "Audio settings labels fit the dialog: " + label.name);
+        }
+        var gold = _stats.Gold;
+        int diamonds = _stats.Diamonds;
+        Check(((RectTransform)popup.MusicSlider.transform).rect.height >= 48f
+            && ((RectTransform)popup.SfxSlider.transform).rect.height >= 48f,
+            "Volume sliders have usable touch targets");
+        foreach (var slider in new[] { popup.MusicSlider, popup.SfxSlider })
+        {
+            var hit = RaycastUI((RectTransform)slider.transform, out var pointer);
+            var receiver = ExecuteEvents.GetEventHandler<IPointerDownHandler>(hit);
+            Check(receiver == slider.gameObject, "A real pointer can reach the volume slider: " + slider.name);
+            ExecuteEvents.Execute(receiver, pointer, ExecuteEvents.pointerDownHandler);
+            ExecuteEvents.Execute(receiver, pointer, ExecuteEvents.pointerUpHandler);
+        }
+        popup.MusicSlider.value = 0.31f;
+        popup.SfxSlider.value = 0.57f;
+        ClickUI(popup.MusicToggleButton);
+        ClickUI(popup.SfxToggleButton);
+        Check(audio.MusicEnabled != _originalMusicEnabled && audio.SfxEnabled != _originalSfxEnabled
+            && Mathf.Abs(audio.MusicVolume - 0.31f) < 0.0001f && Mathf.Abs(audio.SfxVolume - 0.57f) < 0.0001f,
+            "Independent audio toggles and volume controls affect the real audio system");
+        Check(_stats.Gold == gold && _stats.Diamonds == diamonds && _ui.CurrentTab == _audioOpeningTab,
+            $"Audio settings cannot spend currency or navigate away from the current gameplay tab (gold {_stats.Gold}/{gold}, diamonds {_stats.Diamonds}/{diamonds}, tab {_ui.CurrentTab}/{_audioOpeningTab})");
+        ClickUI(popup.CloseButton);
+        Check(!popup.IsOpen && Mathf.Abs(PlayerPrefs.GetFloat("BerserkIdle.Audio.MusicVolume") - 0.31f) < 0.0001f
+            && Mathf.Abs(PlayerPrefs.GetFloat("BerserkIdle.Audio.SfxVolume") - 0.57f) < 0.0001f,
+            "Closing settings stores the chosen volumes separately from gameplay saves");
+        ClickUI(_ui.SettingsButton);
+        _waitFrame = Time.frameCount + 4;
+        _phase = Phase.AudioReopened;
+    }
+
+    private static void FinishAudioControls()
+    {
+        var audio = AudioManager.Instance;
+        var popup = _ui.AudioSettingsPanel;
+        Check(popup.IsOpen && Mathf.Abs(popup.MusicSlider.value - 0.31f) < 0.0001f,
+            "Reopening settings retains the selected levels");
+        var underlay = Get<Button>(_ui, "_tabTrainingBtn");
+        var blocked = RaycastUI((RectTransform)underlay.transform, out _);
+        Check(ExecuteEvents.GetEventHandler<IPointerClickHandler>(blocked) != underlay.gameObject,
+            "The full settings backdrop blocks gameplay controls behind it");
+        audio.SetMusicVolume(_originalMusicVolume);
+        audio.SetSfxVolume(_originalSfxVolume);
+        audio.SetMusicEnabled(_originalMusicEnabled);
+        audio.SetSfxEnabled(_originalSfxEnabled);
+        audio.SavePreferences();
+        ClickUI(popup.CloseButton);
+        int sourceCount = audio.GetComponents<AudioSource>().Length;
+        for (int i = 0; i < 200; i++) audio.PlayCue((AudioCue)(i % 9));
+        Check(sourceCount == 9 && audio.GetComponents<AudioSource>().Length == sourceCount,
+            "Repeated combat sounds reuse the same bounded source pool");
+        _ui.SwitchTab(NavTab.Gacha);
+        _waitFrame = Time.frameCount + 4;
+        _phase = Phase.GachaPull;
     }
 
     private static void ValidatePresentation()
@@ -607,6 +692,33 @@ public static class CombatPlayValidation
             "The real scene Ground Slam misses a backstepping hero without being interrupted");
         _hero.Tick(0.01f);
         Check(!_hero.IsDodging, "After impact, the real hero releases the dodge hold and resumes combat");
+        _stage.LoadProgress(2, 15, false);
+        _stage.TryChallengeBoss();
+        dodgeBoss = _stage.CurrentBoss;
+        dodgeBoss.InitializeStats(100000, 10, 0);
+        dodgeBoss.transform.position = _hero.transform.position + Vector3.right;
+        Set(dodgeBoss, "_heavyAttackCooldown", 0f);
+        Set(_hero, "_dodgeCooldown", 0f);
+        dodgeBoss.CentralizedUpdate(0.01f, _hero.transform.position);
+        dodgeBoss.CentralizedUpdate(dodgeBoss.WindupRemaining - 0.4f, _hero.transform.position);
+        dodgeGuide.Refresh();
+        Check(dodgeGuide.Title.Contains("PERFECT DODGE NOW") && dodgeGuide.ActionButton.interactable
+            && dodgeGuide.transform.Find("SlamTiming").gameObject.activeInHierarchy,
+            "The gold timing window displays a live meter and an actionable Perfect Dodge button");
+        ClickUI(dodgeGuide.ActionButton);
+        _hero.Tick(HeroController.DodgeDuration);
+        dodgeBoss.CentralizedUpdate(0.5f, _hero.transform.position);
+        _hero.Tick(0.01f);
+        dodgeGuide.Refresh();
+        Check(_hero.GetComponent<HeroCombat>().IsPerfectCounterattack && dodgeGuide.Title.Contains("COUNTER +100%")
+            && !dodgeGuide.transform.Find("SlamTiming").gameObject.activeInHierarchy,
+            "A real Perfect Dodge pointer click earns the stronger counterattack and hides the resolved cast meter");
+        Canvas.ForceUpdateCanvases();
+        foreach (var text in dodgeGuide.GetComponentsInChildren<TextMeshProUGUI>())
+        {
+            text.ForceMeshUpdate();
+            Check(!text.isTextOverflowing, "Perfect counterattack guidance fits its portrait strip: " + text.name);
+        }
         _stage.LoadProgress(2, 15, true);
         _stage.Tick(0.01f);
         var chargedBoss = _stage.CurrentBoss;
@@ -629,6 +741,8 @@ public static class CombatPlayValidation
         Check(SkillManager.Instance.TryCastSkill(interruptSlot) && !chargedBoss.IsWindingUp
             && chargedBoss.InterruptCount == interrupts + 1,
             "The equipped stun skill interrupts the scene boss and grants exposure");
+        ValidateQuickInterruptControls();
+        ValidateDodgeActionContext();
         // Gacha upgrades can make the interrupt lethal; exercise timeout in a fresh encounter.
         _stage.LoadProgress(2, 15, true);
         _stage.Tick(0.01f);
@@ -674,6 +788,175 @@ public static class CombatPlayValidation
         _phase = Phase.MilestoneLoot;
     }
 
+    private static void ValidateQuickInterruptControls()
+    {
+        var skills = SkillManager.Instance;
+        bool automatic = skills.AutoCast;
+        int mask = skills.ManualSkillMask;
+        skills.SetAutoCast(false);
+        skills.LoadSkillAutoCastPreferences(34);
+        var guide = UnityEngine.Object.FindObjectOfType<AdventureGuideUI>();
+        var bar = UnityEngine.Object.FindObjectOfType<SkillBarUI>();
+        var slots = Get<SkillSlotUI[]>(bar, "_slots");
+        var boss = StartQuickInterruptWarning();
+        guide.Refresh();
+        bar.RefreshInterrupts();
+        Check(guide.Title.Contains("INTERRUPT NOW") && guide.ActionButton.interactable
+            && guide.transform.Find("JourneyDescription").GetComponent<TextMeshProUGUI>().text.Contains("Thunder Strike"),
+            "Journey offers the real ready Thunder Strike when dodge is cooling down");
+        foreach (int slot in new[] { 1, 5 })
+        {
+            var badge = slots[slot].transform.Find("ManualSkillBadge");
+            Check(badge != null && badge.gameObject.activeInHierarchy
+                && badge.GetComponentInChildren<TextMeshProUGUI>().text == "INTERRUPT"
+                && !badge.GetComponent<Image>().raycastTarget
+                && !GetWorldRect((RectTransform)badge).Overlaps(GetWorldRect(Get<TextMeshProUGUI>(slots[slot], "_cooldownText").rectTransform)),
+                "Ready stun slots show an actionable interrupt cue without blocking taps or cooldowns: " + slot);
+        }
+        Canvas.ForceUpdateCanvases();
+        foreach (var text in guide.GetComponentsInChildren<TextMeshProUGUI>().Concat(bar.GetComponentsInChildren<TextMeshProUGUI>()))
+        {
+            text.ForceMeshUpdate();
+            Check(!text.isTextOverflowing, "Interrupt cues fit the portrait combat UI: " + text.name);
+        }
+        int saves = 0;
+        Action saved = () => saves++;
+        var gold = _stats.Gold;
+        int diamonds = _stats.Diamonds;
+        float dodge = _hero.DodgeRemaining;
+        SaveSystem.Instance.OnSaveCompleted += saved;
+        ClickUI(guide.ActionButton);
+        SaveSystem.Instance.OnSaveCompleted -= saved;
+        Check(!boss.IsWindingUp && boss.InterruptCount == 1 && boss.VulnerabilityBonus == 0.35f
+            && skills.GetCooldownRemaining(1) == skills.EquippedSkills[1].cooldown && skills.GetCooldownRemaining(5) == 0,
+            "A Journey pointer click performs exactly one real interrupt and leaves the other stun ready");
+        Check(saves == 0 && _stats.Gold == gold && _stats.Diamonds == diamonds && _hero.DodgeRemaining == dodge
+            && skills.ManualSkillMask == 34 && !skills.AutoCast,
+            "Quick interruption spends its normal skill cooldown without saving, spending currency or changing dodge and Auto choices");
+        bar.RefreshInterrupts();
+        Check(slots[1].transform.Find("ManualSkillBadge").GetComponentInChildren<TextMeshProUGUI>().text == "MANUAL"
+            && slots[5].transform.Find("ManualSkillBadge").GetComponentInChildren<TextMeshProUGUI>().text == "MANUAL",
+            "Resolved warnings immediately restore the retained MANUAL badges");
+
+        boss = StartQuickInterruptWarning();
+        guide.Refresh();
+        Get<float[]>(skills, "_cooldownTimers")[1] = 2f;
+        ClickUI(guide.ActionButton);
+        Check(boss.IsWindingUp && skills.GetCooldownRemaining(5) == 0,
+            "A stale Thunder Strike action cannot silently cast a newly selected Berserk Roar");
+        Check(guide.transform.Find("JourneyDescription").GetComponent<TextMeshProUGUI>().text.Contains("Berserk Roar"),
+            "The refreshed Journey names the fallback stun before a new click can use it");
+        ClickUI(guide.ActionButton);
+        Check(!boss.IsWindingUp && boss.InterruptCount == 1 && skills.GetCooldownRemaining(5) > 0,
+            "A new intentional pointer click can use the previewed fallback stun");
+
+        boss = StartQuickInterruptWarning();
+        guide.Refresh();
+        boss.Stun(0.01f);
+        Set(boss, "_stunTimer", 0f);
+        Set(boss, "_heavyAttackCooldown", 0f);
+        boss.CentralizedUpdate(0.01f, _hero.transform.position);
+        Check(boss.IsWindingUp, "A second warning starts before consuming a stale first-warning action");
+        ClickUI(guide.ActionButton);
+        Check(boss.IsWindingUp && skills.GetCooldownRemaining(1) == 0,
+            "A stale action from an interrupted warning cannot carry over to a later warning on the same boss");
+
+        boss = StartQuickInterruptWarning();
+        guide.Refresh();
+        boss.CentralizedUpdate(2, _hero.transform.position);
+        ClickUI(guide.ActionButton);
+        Check(skills.GetCooldownRemaining(1) == 0 && skills.GetCooldownRemaining(5) == 0,
+            "A warning that impacts before pointer handling cannot consume a late quick interrupt");
+
+        boss = StartQuickInterruptWarning();
+        Get<float[]>(skills, "_cooldownTimers")[1] = Get<float[]>(skills, "_cooldownTimers")[5] = 3f;
+        guide.Refresh();
+        bar.RefreshInterrupts();
+        Check(guide.Title.Contains("DEFENSE RECOVERING") && !guide.ActionButton.interactable && !skills.AutoCast,
+            "When no defense is available Journey reports recovery instead of enabling global Auto");
+        _hero.transform.position = BattleLane.Position(boss.HeavyAttackCenter.x - EnemyController.HeavyAttackRadius - 1);
+        guide.Refresh();
+        Check(guide.Title.Contains("OUTSIDE GROUND SLAM") && !guide.ActionButton.interactable,
+            "The guide identifies a currently safe position outside the locked danger area");
+        _stage.LoadProgress(2, 0, false);
+        skills.LoadSkillAutoCastPreferences(mask);
+        skills.SetAutoCast(automatic);
+    }
+
+    private static void ValidateDodgeActionContext()
+    {
+        var skills = SkillManager.Instance;
+        bool automatic = skills.AutoCast;
+        skills.SetAutoCast(false);
+        var guide = UnityEngine.Object.FindObjectOfType<AdventureGuideUI>();
+        var combat = _hero.GetComponent<HeroCombat>();
+        var boss = StartQuickInterruptWarning();
+        Set(_hero, "_dodgeCooldown", 0f);
+        guide.Refresh();
+        Check(guide.Title.Contains("DODGE NOW") && guide.ActionButton.interactable,
+            "A fresh boss warning previews a usable Dodge before checking stale input");
+        boss.Stun(0.01f);
+        Set(boss, "_stunTimer", 0f);
+        Set(boss, "_heavyAttackCooldown", 0f);
+        boss.CentralizedUpdate(0.01f, _hero.transform.position);
+        Set(combat, "_comboHits", 2);
+        Set(combat, "_comboTimer", 2f);
+        Set(_hero, "_attackTimer", 0.2f);
+        var position = _hero.transform.position;
+        ClickUI(guide.ActionButton);
+        Check(boss.IsWindingUp && !_hero.IsDodging && _hero.DodgeRemaining == 0f
+            && combat.ComboHits == 2 && Get<float>(_hero, "_attackTimer") == 0.2f && _hero.transform.position == position,
+            "A Dodge tap previewed for an interrupted warning cannot spend cooldown or cancel combat for its replacement");
+        ClickUI(guide.ActionButton);
+        Check(_hero.IsDodging && _hero.DodgeRemaining == HeroController.DodgeCooldown && combat.ComboHits == 0,
+            "A new intentional tap can dodge the refreshed replacement warning");
+
+        boss = StartQuickInterruptWarning();
+        _hero.Tick(0f);
+        Set(_hero, "_dodgeCooldown", 0f);
+        guide.Refresh();
+        var previousBoss = boss;
+        uint previousVersion = boss.SpawnVersion;
+        boss = StartQuickInterruptWarning();
+        Set(_hero, "_dodgeCooldown", 0f);
+        Check(boss != previousBoss || boss.SpawnVersion != previousVersion,
+            "A replacement encounter has a different boss identity even when its pooled object is reused");
+        ClickUI(guide.ActionButton);
+        Check(!_hero.IsDodging && _hero.DodgeRemaining == 0f && boss.IsWindingUp,
+            "A Dodge tap previewed in the previous encounter cannot consume a dodge against a new boss spawn");
+
+        // Moving into the gold timing window keeps the same warning and must accept the original tap.
+        boss.CentralizedUpdate(boss.WindupRemaining - 0.4f, _hero.transform.position);
+        ClickUI(guide.ActionButton);
+        Check(_hero.IsDodging && _hero.DodgeRemaining == HeroController.DodgeCooldown,
+            "The same previewed warning still accepts Dodge after entering its Perfect Dodge timing window");
+        _hero.Tick(HeroController.DodgeDuration);
+        boss.CentralizedUpdate(0.5f, _hero.transform.position);
+        _hero.Tick(0.01f);
+        Check(combat.IsPerfectCounterattack && !boss.LastHeavyAttackHitHero,
+            "Warning identity checks preserve actual Perfect Dodge timing and its earned counterattack");
+        _stage.LoadProgress(2, 0, false);
+        skills.SetAutoCast(automatic);
+    }
+
+    private static EnemyController StartQuickInterruptWarning()
+    {
+        _stage.LoadProgress(5, 15, false);
+        Check(_stage.TryChallengeBoss(), "A real boss starts for the quick interrupt controls");
+        var skills = SkillManager.Instance;
+        skills.SetSkill(1, skills.EquippedSkills[1]);
+        skills.SetSkill(5, skills.EquippedSkills[5]);
+        Set(skills, "_castLock", 0f);
+        Set(_hero, "_dodgeCooldown", 3f);
+        var boss = _stage.CurrentBoss;
+        boss.InitializeStats(BigDouble.Max(1000000, _stats.TotalAtk * 1000), 1, 0);
+        boss.transform.position = BattleLane.Position(_hero.transform.position.x + 1);
+        Set(boss, "_heavyAttackCooldown", 0f);
+        boss.CentralizedUpdate(0.01f, _hero.transform.position);
+        Check(boss.IsWindingUp, "The quick interrupt controls receive an actual locked Ground Slam warning");
+        return boss;
+    }
+
     private static void ValidateMilestoneLoot()
     {
         var guide = UnityEngine.Object.FindObjectOfType<AdventureGuideUI>();
@@ -696,6 +979,7 @@ public static class CombatPlayValidation
             "Viewing the milestone reward opens that exact item's Details and preserves its owned copies");
         ClickUI(Get<Button>(details, "_closeBtn"));
         ValidateBossTraitControls();
+        ValidateRegionalBossControls();
         _stage.LoadProgress(5, 0, false);
         _ui.SwitchTab(NavTab.Party);
         _waitFrame = Time.frameCount + 4;
@@ -798,6 +1082,52 @@ public static class CombatPlayValidation
             "The real wave preview fits both the next trait and milestone equipment reward");
         _stats.RecalculateStats();
         skills.SetAutoCast(automatic);
+    }
+
+    private static void ValidateRegionalBossControls()
+    {
+        var guide = UnityEngine.Object.FindObjectOfType<AdventureGuideUI>();
+        var skills = SkillManager.Instance;
+        bool automatic = skills.AutoCast;
+        skills.SetAutoCast(false);
+        int slot = Enumerable.Range(0, SkillManager.MaxSkillSlots).First(index => skills.EquippedSkills[index]?.skillType == SkillType.ThunderStrike);
+        foreach (int stage in new[] { 11, 21, 31, 41 })
+        {
+            _stage.LoadProgress(stage, 15, false);
+            typeof(HeroController).GetMethod("Respawn", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(_hero, null);
+            _hero.ConfigureVitals(100000, 0, 1);
+            _hero.Heal(_hero.MaxHp);
+            Set(_hero, "_protectionTimer", 0f);
+            var profile = RegionalBosses.AtStage(stage);
+            Check(Get<TextMeshProUGUI>(_bossUI, "_waveProgressText").text.Contains(profile.Name), "Farm previews the regional boss name: " + stage);
+            ClickUI(Get<Button>(_bossUI, "_challengeBossBtn"));
+            var boss = _stage.CurrentBoss;
+            boss.InitializeStats(1000000, 10, 0);
+            boss.transform.position = BattleLane.Position(_hero.transform.position.x + 1);
+            BeginTraitWarning(boss);
+            boss.CentralizedUpdate(2, _hero.transform.position);
+            skills.SetSkill(slot, skills.EquippedSkills[slot]);
+            Set(skills, "_castLock", 0f);
+            guide.Refresh();
+            Check(boss.HasGroundHazard && guide.Title.Contains("CLEAR GROUND") && guide.ActionButton.interactable,
+                "Journey exposes the actual ready stun for the regional ground effect: " + stage);
+            var gold = _stats.Gold;
+            int diamonds = _stats.Diamonds;
+            ClickUI(guide.ActionButton);
+            Check(!boss.HasGroundHazard && skills.GetCooldownRemaining(slot) > 0 && _stats.Gold == gold && _stats.Diamonds == diamonds,
+                "A real Clear Ground pointer click casts the ready stun and removes the hazard: " + stage);
+            typeof(BossHealthBarUI).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(_bossUI, null);
+            Check(Get<TextMeshProUGUI>(_bossUI, "_bossNameText").text.Contains(profile.Name), "The live boss bar retains the regional identity");
+            foreach (var label in _bossUI.GetComponentsInChildren<TextMeshProUGUI>().Concat(guide.GetComponentsInChildren<TextMeshProUGUI>()))
+            {
+                label.ForceMeshUpdate();
+                Check(!label.isTextOverflowing, "Regional boss HUD text fits: " + label.name);
+            }
+            ClickUI(Get<Button>(_bossUI, "_challengeBossBtn"));
+            Check(!boss.HasGroundHazard && _hero.GroundMovementMultiplier == 1, "The real Retreat control clears regional effects");
+        }
+        skills.SetAutoCast(automatic);
+        _stats.RecalculateStats();
     }
 
     private static void BeginTraitWarning(EnemyController boss)
@@ -1543,6 +1873,30 @@ public static class CombatPlayValidation
             "Skill training preserves active cooldowns and other skills' independent levels");
         ClickUI(popup.UpgradeButton(3));
         Check(_stats.GetSkillLevel(SkillType.BloodRush) == 2, "The real Blood Rush upgrade buys its next duration and damage tier");
+        skills.SetAutoCast(true);
+        var autoGold = _stats.Gold;
+        var health = _hero.CurrentHp;
+        float rush = Get<float>(_hero, "_rushTimer"), castLock = Get<float>(skills, "_castLock");
+        var beforeCooldowns = (float[])cooldowns.Clone();
+        saves = 0;
+        SaveSystem.Instance.OnSaveCompleted += saved;
+        foreach (int slot in new[] { 1, 5 })
+        {
+            var autoButton = popup.AutoCastButton(slot);
+            var autoRect = (RectTransform)autoButton.transform;
+            Check(autoButton.interactable && autoRect.rect.height >= 48
+                && !GetWorldRect(autoRect).Overlaps(GetWorldRect((RectTransform)popup.UpgradeButton(slot).transform)),
+                "Each individual Auto choice has a separate, usable touch target: " + slot);
+            ClickUI(autoButton);
+            Check(!skills.IsSkillAutoCastEnabled(slot) && autoButton.GetComponentInChildren<TextMeshProUGUI>().text == "MANUAL ONLY",
+                "A real pointer click reserves this stun while other skills remain automatic: " + slot);
+        }
+        SaveSystem.Instance.OnSaveCompleted -= saved;
+        Check(saves == 2 && ReadSceneSave().manualSkillMask == 34 && ReadSceneSave().skillAutoCastMode == 2
+            && _stats.Gold == autoGold && _hero.CurrentHp == health && _stats.Diamonds == diamonds
+            && Get<float>(_hero, "_rushTimer") == rush && Get<float>(skills, "_castLock") == castLock
+            && cooldowns.SequenceEqual(beforeCooldowns),
+            "Individual Auto clicks save once each without spending, healing or refreshing cooldowns and active buffs");
         foreach (var label in popup.GetComponentsInChildren<TextMeshProUGUI>())
         {
             label.ForceMeshUpdate();
@@ -1550,6 +1904,21 @@ public static class CombatPlayValidation
         }
         ClickUI(popup.transform.Find("Card/Close").GetComponent<Button>());
         Check(!popup.IsOpen, "The Skill Training Close button dismisses its modal");
+        var skillBar = UnityEngine.Object.FindObjectOfType<SkillBarUI>();
+        var skillSlots = Get<SkillSlotUI[]>(skillBar, "_slots");
+        foreach (int slot in new[] { 1, 5 })
+        {
+            var badge = skillSlots[slot].transform.Find("ManualSkillBadge");
+            Check(badge != null && badge.gameObject.activeInHierarchy && !badge.GetComponent<Image>().raycastTarget
+                && !GetWorldRect((RectTransform)badge).Overlaps(GetWorldRect(Get<TextMeshProUGUI>(skillSlots[slot], "_cooldownText").rectTransform)),
+                "Reserved skills show a reused manual badge clear of cooldown numbers and pointer input: " + slot);
+        }
+        Check(Get<TextMeshProUGUI>(skillBar, "_autoStatusText").text.Contains("4/6"),
+            "Global Auto reports four selected skills out of six unlocked skills");
+        ClickUI(Get<Button>(skillBar, "_autoToggleBtn"));
+        Check(!skills.AutoCast && skills.ManualSkillMask == 34, "Global Auto OFF retains the individual selection");
+        ClickUI(Get<Button>(skillBar, "_autoToggleBtn"));
+        Check(skills.AutoCast && skills.ManualSkillMask == 34, "Global Auto ON resumes the chosen skills without releasing stuns");
         _waitFrame = Time.frameCount + 4;
         _phase = Phase.SkillTrainingClose;
     }
@@ -1569,6 +1938,9 @@ public static class CombatPlayValidation
         Check(_stats.GetSkillLevel(SkillType.Whirlwind) == 2 && _stats.GetSkillLevel(SkillType.BloodRush) == 2
             && _stats.GetSkillLevel(SkillType.ThunderStrike) == 1,
             "The actual scene reload restores independently trained skill levels");
+        Check(SkillManager.Instance.AutoCast && SkillManager.Instance.ManualSkillMask == 34
+            && !SkillManager.Instance.IsSkillAutoCastEnabled(1) && !SkillManager.Instance.IsSkillAutoCastEnabled(5),
+            "The actual scene reload restores selective Auto alongside trained skill levels");
         Check(_stats.IsEquipmentLoadoutCurrent(0) && _stats.HasEquipmentLoadout(1)
             && _stats.CopyEquipmentLoadouts()[1].itemIds.All(string.IsNullOrEmpty),
             "The actual scene reload preserves both the equipped farming set and intentionally empty boss set");
@@ -1696,7 +2068,7 @@ public static class CombatPlayValidation
         EditorApplication.Exit(0);
     }
 
-    private static T Get<T>(UnityEngine.Object target, string field) where T : UnityEngine.Object
+    private static T Get<T>(UnityEngine.Object target, string field)
     {
         if (target == null) throw new Exception($"Cannot read {field} from a missing object.");
         var info = target.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic);

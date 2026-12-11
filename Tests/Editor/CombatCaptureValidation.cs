@@ -951,7 +951,7 @@ public static class CombatCaptureValidation
             {
                 CheckBossTraitLayout();
                 Capture("combat-boss-trait-milestone-preview.png");
-                PrepareBossTraitCapture(2, true);
+                PrepareRegionalBossCapture(2);
                 var hero = UnityEngine.Object.FindObjectOfType<HeroController>();
                 var boss = StageManager.Instance.CurrentBoss;
                 typeof(HeroController).GetField("_dodgeCooldown", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(hero, 0f);
@@ -986,10 +986,269 @@ public static class CombatCaptureValidation
                     _waitFrame = Time.frameCount + 4;
                     return;
                 }
+                PrepareBossTraitCapture(2, true);
+                var hero = UnityEngine.Object.FindObjectOfType<HeroController>();
+                typeof(HeroController).GetField("_dodgeCooldown", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(hero, 0f);
+                BeginTraitCaptureWarning(StageManager.Instance.CurrentBoss);
+                _phase = 82;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 82)
+            {
+                CheckBossTraitLayout();
+                Capture("combat-dodge-timing-early.png");
+                var boss = StageManager.Instance.CurrentBoss;
+                boss.CentralizedUpdate(boss.WindupRemaining - 0.4f, UnityEngine.Object.FindObjectOfType<HeroController>().transform.position);
+                _phase = 83;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 83)
+            {
+                CheckBossTraitLayout();
+                Capture("combat-perfect-dodge-window.png");
+                var hero = UnityEngine.Object.FindObjectOfType<HeroController>();
+                var boss = StageManager.Instance.CurrentBoss;
+                if (!hero.TryDodge()) throw new Exception("Perfect Dodge capture must use the real action during the gold window.");
+                hero.Tick(HeroController.DodgeDuration);
+                boss.CentralizedUpdate(0.5f, hero.transform.position);
+                hero.Tick(0.01f);
+                if (!hero.GetComponent<HeroCombat>().IsPerfectCounterattack) throw new Exception("A perfect dodge must earn the +100% counterattack.");
+                AdvanceEpicParticles();
+                _phase = 84;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 84)
+            {
+                CheckBossTraitLayout();
+                Capture("combat-perfect-dodge-counter.png");
+                var hero = UnityEngine.Object.FindObjectOfType<HeroController>();
+                var boss = StageManager.Instance.CurrentBoss;
+                boss.transform.position = BattleLane.Position(hero.transform.position.x + 1);
+                hero.GetComponent<HeroCombat>().ExecuteCleave(Vector2.right, false, 0, out _);
+                AdvanceEpicParticles();
+                _phase = 85;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 85)
+            {
+                CheckBossTraitLayout();
+                Capture("combat-perfect-counterstrike.png");
+                PrepareBossTraitCapture(5, true);
+                typeof(HeroController).GetField("_dodgeCooldown", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .SetValue(UnityEngine.Object.FindObjectOfType<HeroController>(), 0f);
+                var skills = SkillManager.Instance;
+                skills.LoadSkillAutoCastPreferences(0);
+                foreach (var skill in skills.EquippedSkills)
+                    if (skill == null) throw new Exception("Individual Auto captures require all six assigned skills.");
+                for (int slot = 0; slot < SkillManager.MaxSkillSlots; slot++) skills.SetSkill(slot, skills.EquippedSkills[slot]);
+                typeof(SkillManager).GetField("_castLock", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(skills, 0f);
+                typeof(SkillManager).GetField("_nextAutoSlot", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(skills, 0);
+                UnityEngine.Object.FindObjectOfType<TrainingTabUI>().ShowSkillTraining();
+                _phase = 86;
+                _waitFrame = Time.frameCount + 4;
+                return;
+            }
+            if (_phase == 86)
+            {
+                CheckSkillTrainingLayout();
+                Capture("combat-skill-auto-all.png");
+                var popup = UnityEngine.Object.FindObjectOfType<SkillTrainingUI>();
+                popup.AutoCastButton(1).onClick.Invoke();
+                popup.AutoCastButton(5).onClick.Invoke();
+                _phase = 87;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 87)
+            {
+                CheckSkillTrainingLayout();
+                Capture("combat-skill-auto-manual-stuns.png");
+                UnityEngine.Object.FindObjectOfType<SkillTrainingUI>().Close();
+                var hero = UnityEngine.Object.FindObjectOfType<HeroController>();
+                var boss = StageManager.Instance.CurrentBoss;
+                boss.InitializeStats(1000000, 10, 0);
+                BeginTraitCaptureWarning(boss);
+                SkillManager.Instance.Tick(0);
+                if (!boss.IsWindingUp || boss.InterruptCount != 0 || SkillManager.Instance.GetCooldownRemaining(0) <= 0)
+                    throw new Exception("Selective Auto must cast damage while leaving the warning uninterrupted.");
+                boss.CentralizedUpdate(boss.WindupRemaining - 0.4f, hero.transform.position);
+                RefreshSkillAutomationHUD();
+                _phase = 88;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 88)
+            {
+                CheckBossTraitLayout();
+                RefreshSkillAutomationHUD();
+                Capture("combat-skill-auto-perfect-window.png");
+                var hero = UnityEngine.Object.FindObjectOfType<HeroController>();
+                var boss = StageManager.Instance.CurrentBoss;
+                typeof(HeroController).GetField("_dodgeCooldown", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(hero, 0f);
+                if (!hero.TryDodge()) throw new Exception("Selective Auto capture requires a real Perfect Dodge.");
+                hero.Tick(HeroController.DodgeDuration);
+                boss.CentralizedUpdate(0.5f, hero.transform.position);
+                hero.Tick(0.01f);
+                if (!hero.GetComponent<HeroCombat>().IsPerfectCounterattack || !SkillManager.Instance.AutoCast)
+                    throw new Exception("Individual Auto must permit a perfect counter while the master switch stays on.");
+                AdvanceEpicParticles();
+                _phase = 89;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 89)
+            {
+                CheckBossTraitLayout();
+                RefreshSkillAutomationHUD();
+                Capture("combat-skill-auto-perfect-counter.png");
+                SkillManager.Instance.SetAutoCast(false);
+                UnityEngine.Object.FindObjectOfType<TrainingTabUI>().ShowSkillTraining();
+                _phase = 90;
+                _waitFrame = Time.frameCount + 4;
+                return;
+            }
+            if (_phase == 90)
+            {
+                CheckSkillTrainingLayout();
+                Capture("combat-skill-auto-global-off.png");
+                UnityEngine.Object.FindObjectOfType<SkillTrainingUI>().Close();
+                PrepareQuickInterruptCapture();
+                _phase = 91;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 91)
+            {
+                CheckQuickInterruptLayout(true);
+                Capture("combat-quick-interrupt-ready.png");
+                UnityEngine.Object.FindObjectOfType<AdventureGuideUI>().ActionButton.onClick.Invoke();
+                var boss = StageManager.Instance.CurrentBoss;
+                if (boss.IsWindingUp || boss.InterruptCount != 1 || boss.IsGuarded)
+                    throw new Exception("The quick interrupt capture must actually cancel Slam and break Bulwark's guard.");
+                AdvanceEpicParticles();
+                _phase = 92;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 92)
+            {
+                CheckQuickInterruptLayout(false);
+                Capture("combat-quick-interrupt-bulwark-broken.png");
+                PrepareQuickInterruptCapture();
+                var skills = SkillManager.Instance;
+                ((float[])typeof(SkillManager).GetField("_cooldownTimers", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(skills))[1] = 3f;
+                _phase = 93;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 93)
+            {
+                CheckQuickInterruptLayout(true);
+                Capture("combat-quick-interrupt-roar.png");
+                var skills = SkillManager.Instance;
+                ((float[])typeof(SkillManager).GetField("_cooldownTimers", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(skills))[5] = 3f;
+                _phase = 94;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 94)
+            {
+                CheckQuickInterruptLayout(false);
+                Capture("combat-quick-interrupt-recovering.png");
+                var hero = UnityEngine.Object.FindObjectOfType<HeroController>();
+                hero.transform.position = BattleLane.Position(StageManager.Instance.CurrentBoss.HeavyAttackCenter.x - EnemyController.HeavyAttackRadius - 1);
+                _phase = 95;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 95)
+            {
+                CheckQuickInterruptLayout(false);
+                Capture("combat-quick-interrupt-outside.png");
+                PrepareQuickInterruptCapture();
+                var skills = SkillManager.Instance;
+                var hero = UnityEngine.Object.FindObjectOfType<HeroController>();
+                StageManager.Instance.CurrentBoss.transform.position = BattleLane.Position(hero.transform.position.x
+                    + Mathf.Max(skills.EquippedSkills[1].aoeRadius, skills.EquippedSkills[5].aoeRadius) * hero.GetComponent<HeroCombat>().AoeMultiplier + 1);
+                _phase = 96;
+                _waitFrame = Time.frameCount + 3;
+                return;
+            }
+            if (_phase == 96)
+            {
+                CheckQuickInterruptLayout(false);
+                Capture("combat-quick-interrupt-out-of-range.png");
+                PrepareRegionalCapture(31);
+                _phase = 97;
+                _waitFrame = Time.frameCount + 4;
+                return;
+            }
+            if (_phase == 97)
+            {
+                CheckRegionCapture(31);
+                Capture("combat-region-ashen-badlands.png");
+                PrepareRegionalCapture(41);
+                _phase = 98;
+                _waitFrame = Time.frameCount + 4;
+                return;
+            }
+            if (_phase == 98)
+            {
+                CheckRegionCapture(41);
+                Capture("combat-region-sunken-ruins.png");
+                UnityEngine.Object.FindObjectOfType<UIManager>().OpenAudioSettings();
+                _phase = 99;
+                _waitFrame = Time.frameCount + 6;
+                return;
+            }
+            if (_phase == 99)
+            {
+                var popup = UnityEngine.Object.FindObjectOfType<AudioSettingsPanelUI>();
+                if (popup == null || !popup.IsOpen) throw new Exception("Audio settings must open for its graphics capture.");
+                Canvas.ForceUpdateCanvases();
+                foreach (var text in popup.GetComponentsInChildren<TextMeshProUGUI>())
+                {
+                    text.ForceMeshUpdate();
+                    if (text.isTextOverflowing) throw new Exception("Audio settings text overflows: " + text.name);
+                }
+                Capture("combat-audio-settings.png");
+                popup.Close();
+                PrepareBossTraitCapture(2, true);
+                _phase = 100;
+                _waitFrame = Time.frameCount + 4;
+                return;
+            }
+            if (_phase >= 100 && _phase <= 109)
+            {
+                int region = (_phase - 100) / 2;
+                bool ground = (_phase - 100) % 2 == 1;
+                string[] names = { "forest", "dusk", "frost", "cinder", "tide" };
+                if (ground && region > 0 && (StageManager.Instance.CurrentBoss == null || !StageManager.Instance.CurrentBoss.HasGroundHazard))
+                    throw new Exception("Regional ground capture requires a live boss and its actual ground effect: " + names[region]);
+                CheckBossTraitLayout();
+                Capture("combat-regional-boss-" + names[region] + (ground ? "-ground.png" : "-identity.png"));
+                if (!ground)
+                {
+                    var boss = StageManager.Instance.CurrentBoss;
+                    BeginTraitCaptureWarning(boss);
+                    boss.CentralizedUpdate(2, UnityEngine.Object.FindObjectOfType<HeroController>().transform.position);
+                    boss.GetComponent<EnemyIntentView>().Refresh(boss, UnityEngine.Object.FindObjectOfType<HeroController>().transform.position);
+                }
+                else if (region < 4) PrepareRegionalBossCapture((region + 1) * 10 + 1);
+                if (_phase < 109)
+                {
+                    _phase++;
+                    _waitFrame = Time.frameCount + 4;
+                    return;
+                }
             }
             SaveSystem.Instance.DeleteSave();
             SessionState.SetBool(RunningKey, false);
-            Debug.Log("CAPTURE VALIDATION PASSED: GUI Pro HUD and panels, DOTween transitions, Epic Toon effects for all six skills, successful-dodge counterattack, equipment, party synergies and boss traits rendered.");
+            Debug.Log("CAPTURE VALIDATION PASSED: portrait HUD, five regional boss identities and their actual ground effects, regional enemy names, offline economy explanation, audio settings, quick interrupts, selective Auto, Perfect Dodge and existing panels rendered.");
             EditorApplication.Exit(0);
         }
         catch (Exception ex)
@@ -997,6 +1256,125 @@ public static class CombatCaptureValidation
             SessionState.SetBool(RunningKey, false);
             Debug.LogException(ex);
             EditorApplication.Exit(1);
+        }
+    }
+
+    private static void PrepareRegionalCapture(int stage)
+    {
+        PrepareBossTraitCapture(stage, false);
+        var hero = UnityEngine.Object.FindObjectOfType<HeroController>();
+        typeof(HeroController).GetMethod("CancelDodge", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(hero, null);
+        hero.enabled = false;
+        var skills = SkillManager.Instance;
+        skills.enabled = false;
+        skills.SetAutoCast(false);
+        var enemies = EnemyManager.Instance;
+        typeof(EnemyManager).GetField("_autoSpawn", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(enemies, false);
+        foreach (var entry in BerserkIdle.Stats.StatManager.Instance.EquippedItems.Values)
+            if (entry != null) hero.GetComponent<BerserkIdle.Equipment.HeroEquipmentView>().Equip(entry);
+        var stats = BerserkIdle.Stats.StatManager.Instance;
+        foreach (var slot in new[] { BerserkIdle.Equipment.EquipmentSlot.Weapon, BerserkIdle.Equipment.EquipmentSlot.Headgear, BerserkIdle.Equipment.EquipmentSlot.Outfit })
+        {
+            var item = stats.Database.items.Find(candidate => candidate != null && candidate.slot == slot);
+            stats.AddOwnedItem(item.itemId);
+            stats.EquipItem(item);
+        }
+        string[] types = { "Goblin", "Skeleton" };
+        for (int i = 0; i < types.Length; i++)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/BakedEnemies/Enemy_" + types[i] + ".prefab");
+            var go = BerserkIdle.Core.PoolManager.Instance.Spawn(prefab, BattleLane.Position(hero.transform.position.x + 1.9f + i * 2.7f), Quaternion.identity);
+            var mob = go.GetComponent<EnemyController>();
+            enemies.RegisterEnemy(mob);
+            StageManager.Instance.ConfigureMob(mob);
+            mob.GetComponent<BerserkIdle.Animation.SimpleSpriteAnimator>().ManualUpdate(0.2f);
+            mob.GetComponent<EnemyIntentView>().Refresh(mob, hero.transform.position);
+        }
+    }
+
+    private static void PrepareRegionalBossCapture(int stage)
+    {
+        PrepareBossTraitCapture(stage, true);
+        var hero = UnityEngine.Object.FindObjectOfType<HeroController>();
+        hero.ConfigureVitals(100000, 0, 1);
+        hero.Heal(hero.MaxHp);
+    }
+
+    private static void CheckRegionCapture(int stage)
+    {
+        UnityEngine.Object.FindObjectOfType<AdventureGuideUI>().Refresh();
+        var header = UnityEngine.Object.FindObjectOfType<TopHeaderUI>();
+        var title = (TextMeshProUGUI)typeof(TopHeaderUI).GetField("_stageText", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(header);
+        title.ForceMeshUpdate();
+        if (title.isTextOverflowing || title.text != ExpeditionRegions.StageTitle(stage))
+            throw new Exception("The new region title must fit beside AUDIO and reflect the actual stage.");
+        foreach (var enemy in EnemyManager.Instance.ActiveEnemies)
+            if (!enemy.HasRegionalVariant || string.IsNullOrEmpty(enemy.RegionalVariantName))
+                throw new Exception("Regional combat captures require the actual named enemy variants.");
+    }
+
+    private static void PrepareQuickInterruptCapture()
+    {
+        PrepareBossTraitCapture(6, true);
+        var stats = BerserkIdle.Stats.StatManager.Instance;
+        foreach (var slot in new[] { BerserkIdle.Equipment.EquipmentSlot.Weapon, BerserkIdle.Equipment.EquipmentSlot.Headgear, BerserkIdle.Equipment.EquipmentSlot.Outfit })
+        {
+            var item = stats.Database.items.Find(candidate => candidate != null && candidate.slot == slot);
+            if (item == null) throw new Exception("Quick interrupt captures require the starter equipment.");
+            stats.AddOwnedItem(item.itemId);
+            stats.EquipItem(item);
+        }
+        var hero = UnityEngine.Object.FindObjectOfType<HeroController>();
+        typeof(HeroController).GetField("_dodgeCooldown", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(hero, 3f);
+        var skills = SkillManager.Instance;
+        // Time is frozen for rendering; stop automatic zero-time casts between capture frames.
+        skills.enabled = false;
+        skills.LoadSkillAutoCastPreferences(34);
+        skills.SetAutoCast(true);
+        for (int i = 0; i < SkillManager.MaxSkillSlots; i++) skills.SetSkill(i, skills.EquippedSkills[i]);
+        typeof(SkillManager).GetField("_castLock", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(skills, 0f);
+        StageManager.Instance.CurrentBoss.InitializeStats(10000, 10, 0);
+        BeginTraitCaptureWarning(StageManager.Instance.CurrentBoss);
+    }
+
+    private static void CheckQuickInterruptLayout(bool expectedAction)
+    {
+        var skills = SkillManager.Instance;
+        var bar = UnityEngine.Object.FindObjectOfType<SkillBarUI>();
+        var slots = (SkillSlotUI[])typeof(SkillBarUI).GetField("_slots", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(bar);
+        for (int i = 0; i < slots.Length; i++) slots[i].UpdateCooldown(skills.GetCooldownRemaining(i), skills.EquippedSkills[i].cooldown);
+        bar.RefreshInterrupts();
+        CheckBossTraitLayout();
+        var guide = UnityEngine.Object.FindObjectOfType<AdventureGuideUI>();
+        if (guide.ActionButton.interactable != expectedAction)
+            throw new Exception("Journey quick interrupt action must reflect actual readiness and position: " + guide.Title
+                + " / interrupt slot " + skills.GetReadyBossInterruptSlot());
+        foreach (var text in bar.GetComponentsInChildren<TextMeshProUGUI>())
+        {
+            text.ForceMeshUpdate();
+            if (text.isTextOverflowing) throw new Exception("Quick interrupt skill text overflows: " + text.name);
+        }
+    }
+
+    private static void RefreshSkillAutomationHUD()
+    {
+        var bar = UnityEngine.Object.FindObjectOfType<SkillBarUI>();
+        var slots = (SkillSlotUI[])typeof(SkillBarUI).GetField("_slots", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(bar);
+        var skills = SkillManager.Instance;
+        for (int i = 0; i < slots.Length; i++)
+        {
+            slots[i].UpdateCooldown(skills.GetCooldownRemaining(i), skills.EquippedSkills[i].cooldown);
+            bool manual = i == 1 || i == 5;
+            var badge = slots[i].transform.Find("ManualSkillBadge");
+            if (manual && (badge == null || !badge.gameObject.activeInHierarchy))
+                throw new Exception("Reserved stuns require a visible MANUAL badge in the live skill bar.");
+            if (skills.IsSkillAutoCastEnabled(i) == manual)
+                throw new Exception("The live skill Auto selection does not match its badges.");
+            foreach (var label in slots[i].GetComponentsInChildren<TextMeshProUGUI>())
+            {
+                label.ForceMeshUpdate();
+                if (label.isTextOverflowing) throw new Exception("Individual Auto skill bar text overflows: " + label.name);
+            }
         }
     }
 

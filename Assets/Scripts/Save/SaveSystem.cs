@@ -45,6 +45,7 @@ namespace BerserkIdle.Save
         public BerserkIdle.Combat.BossRecoveryState bossRecovery;
         // 0 is a legacy save with no preference, 1 is manual, 2 is automatic.
         public int skillAutoCastMode;
+        public int manualSkillMask;
         public int trainingAutomationMode;
         public int highestClearedStage;
         public string pendingBossLootId;
@@ -84,7 +85,6 @@ namespace BerserkIdle.Save
         [SerializeField] private string _saveFileName = "berserk_save.json";
         [SerializeField] private float _autoSaveInterval = 30f;
         [SerializeField] private float _maxAfkHours = 12f;
-        [SerializeField] private float _baseGoldPerSec = 1.5f;
 
         private string SaveFilePath => Path.Combine(Application.persistentDataPath, _saveFileName);
         private string BackupFilePath => SaveFilePath + ".bak";
@@ -96,6 +96,10 @@ namespace BerserkIdle.Save
         public event Action OnSaveCompleted;
         public TimeSpan PendingOfflineDuration { get; private set; }
         public BigDouble PendingOfflineGold { get; private set; }
+        public BigDouble OfflineGoldPerSecond => BerserkIdle.Combat.ExpeditionEconomy.EstimateFarmGoldPerSecond(
+            StatManager.Instance, BerserkIdle.Combat.StageManager.Instance != null ? BerserkIdle.Combat.StageManager.Instance.CurrentStage : 1,
+            BerserkIdle.Skills.SkillManager.Instance, FindObjectOfType<BerserkIdle.Combat.HeroCombat>())
+            * BerserkIdle.Combat.ExpeditionEconomy.OfflineEfficiency;
 
         public void AcknowledgeOfflineReward()
         {
@@ -167,6 +171,8 @@ namespace BerserkIdle.Save
                 bossRecovery = BerserkIdle.Combat.StageManager.Instance != null ? BerserkIdle.Combat.StageManager.Instance.Recovery : default,
                 skillAutoCastMode = BerserkIdle.Skills.SkillManager.Instance != null
                     ? (BerserkIdle.Skills.SkillManager.Instance.AutoCast ? 2 : 1) : 0,
+                manualSkillMask = BerserkIdle.Skills.SkillManager.Instance != null
+                    ? BerserkIdle.Skills.SkillManager.Instance.ManualSkillMask : 0,
                 currentStage = BerserkIdle.Combat.StageManager.Instance != null ? BerserkIdle.Combat.StageManager.Instance.CurrentStage : 1,
                 waveKills = BerserkIdle.Combat.StageManager.Instance != null ? BerserkIdle.Combat.StageManager.Instance.KillsInCurrentWave : 0,
                 farmMode = BerserkIdle.Combat.StageManager.Instance != null && !BerserkIdle.Combat.StageManager.Instance.AutoChallengeBoss
@@ -247,7 +253,10 @@ namespace BerserkIdle.Save
                     data.pendingBossLootId, data.pendingBossLootStage, data.equipmentLoadouts, data.skillLevels);
                 BerserkIdle.Combat.StageManager.Instance?.LoadProgress(data.currentStage, data.waveKills, !data.farmMode, data.bossRecovery);
                 if (BerserkIdle.Skills.SkillManager.Instance != null)
+                {
+                    BerserkIdle.Skills.SkillManager.Instance.LoadSkillAutoCastPreferences(data.manualSkillMask);
                     BerserkIdle.Skills.SkillManager.Instance.SetAutoCast(data.skillAutoCastMode != 1);
+                }
 
                 // Calculate Offline / AFK Reward
                 CalculateOfflineReward(data.lastSaveTimeUtc, statMgr);
@@ -301,17 +310,17 @@ namespace BerserkIdle.Save
                 if (offlineDuration.TotalSeconds < 10) return; // Ignore very brief pauses
 
                 // Cap offline time to max AFK duration (e.g. 12 hours)
-                double maxSeconds = _maxAfkHours * 3600.0;
+                double maxSeconds = float.IsNaN(_maxAfkHours) || float.IsInfinity(_maxAfkHours)
+                    ? 12 * 3600 : Math.Min(12, Math.Max(0, _maxAfkHours)) * 3600.0;
                 double eligibleSeconds = Math.Min(offlineDuration.TotalSeconds, maxSeconds);
+                if (eligibleSeconds <= 0) return;
 
-                // Reward scales with Hero Atk / Level
-                BigDouble goldPerSec = _baseGoldPerSec * (1 + statMgr.AtkLevel * 0.1);
-                BigDouble offlineReward = goldPerSec * eligibleSeconds;
+                BigDouble offlineReward = OfflineGoldPerSecond * eligibleSeconds;
 
                 statMgr.AddGold(offlineReward, false);
-                PendingOfflineDuration = offlineDuration;
+                PendingOfflineDuration = TimeSpan.FromSeconds(eligibleSeconds);
                 PendingOfflineGold = offlineReward;
-                OnOfflineRewardGranted?.Invoke(offlineDuration, offlineReward);
+                OnOfflineRewardGranted?.Invoke(PendingOfflineDuration, offlineReward);
             }
         }
 

@@ -49,13 +49,20 @@ public static class CombatSceneValidation
             var runtimeEpic = new GameObject("EpicFX_Hit", typeof(ParticleSystem));
             runtimeEpic.transform.SetParent(effectOwner.transform, false);
             var runtimeFeedback = new GameObject("BattleFeedback", typeof(RectTransform), typeof(BattleFeedbackUI));
+            var runtimeManualBadge = new GameObject("ManualSkillBadge", typeof(RectTransform));
+            runtimeManualBadge.transform.SetParent(UnityEngine.Object.FindObjectOfType<SkillSlotUI>().transform, false);
+            var runtimeAudio = new GameObject("Combat Audio", typeof(AudioManager));
+            var runtimeSettings = new GameObject("AudioSettingsPanel", typeof(RectTransform), typeof(AudioSettingsPanelUI));
+            var runtimeSettingsButton = new GameObject("SettingsButton", typeof(RectTransform));
+            runtimeSettingsButton.transform.SetParent(UnityEngine.Object.FindObjectOfType<TopHeaderUI>().transform, false);
             var oldGhost = new GameObject("GhostFrame", typeof(SpriteRenderer));
             int removed = CombatDemoSetup.Prepare(scene);
             if (runtimeCompanion != null || runtimePartyPanel != null || runtimePartyTab != null || runtimeGoalsPanel != null
                 || runtimeGoalsTab != null || runtimeItemDetails != null || runtimeLoadouts != null || runtimeLoadoutsButton != null
                 || runtimeGuide != null || runtimeJournal != null || runtimeAuto != null || runtimeSkillTraining != null || runtimeSkillTrainingButton != null
                 || runtimeSearchControls.Any(control => control != null) || runtimePulse != null || runtimeEpic != null || runtimeFeedback != null
-                || oldGhost != null || removed < 22)
+                || runtimeManualBadge != null || runtimeAudio != null || runtimeSettings != null || runtimeSettingsButton != null
+                || oldGhost != null || removed < 26)
                 throw new Exception("Scene preparation must remove saved runtime companions, formation/goals controls, particles, feedback, skill pulses and afterimages.");
             if (effectOwner == null) throw new Exception("Cleaning skill pulses must preserve their owning gameplay object.");
             UnityEngine.Object.DestroyImmediate(effectOwner);
@@ -66,7 +73,9 @@ public static class CombatSceneValidation
             if (objects.Any(tr => tr.name.EndsWith("(Clone)"))) throw new Exception("Saved gameplay clones remain.");
             if (objects.Any(tr => tr.GetComponent<CompanionController>() != null || tr.GetComponent<PartyTabUI>() != null
                 || tr.GetComponent<GoalsTabUI>() != null || tr.GetComponent<EquipmentDetailsUI>() != null || tr.GetComponent<EquipmentLoadoutsUI>() != null || tr.GetComponent<AdventureGuideUI>() != null
-                || tr.GetComponent<SkillTrainingUI>() != null || tr.GetComponent<AdventureJournalUI>() != null || tr.name == "TabParty" || tr.name == "TabGoals"))
+                || tr.GetComponent<SkillTrainingUI>() != null || tr.GetComponent<AdventureJournalUI>() != null
+                || tr.GetComponent<AudioSettingsPanelUI>() != null || tr.name == "Combat Audio" || tr.name == "SettingsButton"
+                || tr.name == "TabParty" || tr.name == "TabGoals"))
                 throw new Exception("Runtime formation/goals objects must be recreated once on play, not stored in the scene.");
             foreach (var tr in objects)
                 if (GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(tr.gameObject) > 0)

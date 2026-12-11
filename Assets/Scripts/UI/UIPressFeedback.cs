@@ -2,6 +2,7 @@ using DG.Tweening;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using BerserkIdle.Combat;
 
 namespace BerserkIdle.UI
 {
@@ -14,6 +15,7 @@ namespace BerserkIdle.UI
         public void OnPointerDown(PointerEventData data)
         {
             if (data.button != PointerEventData.InputButton.Left || _button == null || !_button.IsInteractable()) return;
+            AudioManager.Play(AudioCue.UiClick);
             Animate(0.96f, 0.07f, Ease.OutQuad);
         }
         public void OnPointerUp(PointerEventData data) => Animate(1f, 0.16f, Ease.OutBack);

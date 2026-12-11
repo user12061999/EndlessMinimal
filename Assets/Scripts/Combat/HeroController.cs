@@ -65,12 +65,14 @@ namespace BerserkIdle.Combat
         private EnemyManager _subscribedEnemies;
         public const float DodgeCooldown = 6f;
         public const float DodgeDuration = 0.18f;
+        public const float PerfectDodgeWindow = 0.5f;
         private float _dodgeCooldown;
         private float _dodgeMoveTimer;
         private float _dodgeTargetX;
         private EnemyController _dodgedBoss;
         private uint _dodgedBossVersion;
         private int _dodgeStartingImpacts;
+        private bool _perfectDodge;
         public event Action OnDodgeCounterattackReady;
         public float DodgeRemaining => Mathf.Max(0f, _dodgeCooldown);
         public bool IsDodging => _dodgeMoveTimer > 0f || (_dodgedBoss != null && _dodgedBoss.SpawnVersion == _dodgedBossVersion
@@ -93,6 +95,7 @@ namespace BerserkIdle.Combat
             _dodgedBoss = StageManager.Instance.CurrentBoss;
             _dodgedBossVersion = _dodgedBoss.SpawnVersion;
             _dodgeStartingImpacts = _dodgedBoss.HeavyAttacksExecuted;
+            _perfectDodge = _dodgedBoss.IsPerfectDodgeWindow;
             _dodgeTargetX = Mathf.Min(transform.position.x - 3.4f,
                 _dodgedBoss.HeavyAttackCenter.x - EnemyController.HeavyAttackRadius - 0.55f);
             _dodgeCooldown = DodgeCooldown;
@@ -103,6 +106,7 @@ namespace BerserkIdle.Combat
             _combat.ResetCombo();
             _currentState = HeroState.Dodge;
             if (_ghostTrail != null) _ghostTrail.IsEmitting = true;
+            if (Application.isPlaying) AudioManager.Play(AudioCue.Dodge);
             if (Application.isPlaying) CombatEffects.Emit(BerserkIdle.UI.CombatEffect.Dodge, (Vector2)transform.position + Vector2.up * 0.45f);
             return true;
         }
@@ -111,6 +115,7 @@ namespace BerserkIdle.Combat
         {
             _dodgeMoveTimer = 0f;
             _dodgedBoss = null;
+            _perfectDodge = false;
             if (_ghostTrail != null) _ghostTrail.IsEmitting = false;
         }
 
@@ -118,7 +123,11 @@ namespace BerserkIdle.Combat
         public BigDouble CurrentHp => _currentHp;
         public BigDouble MaxHp => _maxHp;
         public float RespawnRemaining => Mathf.Max(0f, _respawnTimer);
-        public float AttackSpeedMultiplier => (_isBerserk ? 2f : 1f) * (_rushTimer > 0f ? _rushSpeed : 1f);
+        public float GroundMovementMultiplier => StageManager.Instance != null && StageManager.Instance.CurrentBoss != null
+            ? StageManager.Instance.CurrentBoss.GroundMovementMultiplier(transform.position) : 1f;
+        public float AttackSpeedMultiplier => (_isBerserk ? 2f : 1f) * (_rushTimer > 0f ? _rushSpeed : 1f)
+            * (StageManager.Instance != null && StageManager.Instance.CurrentBoss != null
+                ? StageManager.Instance.CurrentBoss.GroundAttackSpeedMultiplier(transform.position) : 1f);
         public event Action OnDied;
         public event Action OnRespawned;
         public event Action OnHealthChanged;
@@ -278,11 +287,21 @@ namespace BerserkIdle.Combat
                 {
                     if (_dodgedBoss.HeavyAttacksExecuted > _dodgeStartingImpacts && !_dodgedBoss.LastHeavyAttackHitHero)
                     {
-                        _combat.GrantDodgeCounterattack();
+                        _combat.GrantDodgeCounterattack(_perfectDodge);
                         OnDodgeCounterattackReady?.Invoke();
                     }
                     CancelDodge();
                 }
+            }
+            var boss = StageManager.Instance != null ? StageManager.Instance.CurrentBoss : null;
+            if (boss != null && boss.HasGroundHazard && !boss.IsInsideGroundHazard(transform.position)
+                && transform.position.x < boss.HazardCenter.x && boss.Position.x > transform.position.x + _combat.AttackRange)
+            {
+                // Keep a successful dodge safe while the lingering ground effect resolves.
+                _currentState = HeroState.Idle;
+                if (_ghostTrail != null) _ghostTrail.IsEmitting = false;
+                UpdateAnimator();
+                return;
             }
             UpdateCombatLoop(dt);
             UpdateAnimator();
@@ -347,7 +366,7 @@ namespace BerserkIdle.Combat
                     // Auto-Dash (3x speed + Afterimage)
                     _currentState = HeroState.Dash;
                     if (_ghostTrail != null) _ghostTrail.IsEmitting = true;
-                    float speed = _moveSpeed * _dashSpeedMultiplier * (_isBerserk ? 1.25f : 1.0f) * (_rushTimer > 0f ? _rushSpeed : 1f);
+                    float speed = _moveSpeed * _dashSpeedMultiplier * (_isBerserk ? 1.25f : 1.0f) * (_rushTimer > 0f ? _rushSpeed : 1f) * GroundMovementMultiplier;
                     transform.position = BattleLane.Position(myPos.x + Mathf.Sign(toTarget) * Mathf.Min(dist - _combat.AttackRange, speed * dt));
                 }
                 else
@@ -355,7 +374,7 @@ namespace BerserkIdle.Combat
                     // Normal approach
                     _currentState = HeroState.Seek;
                     if (_ghostTrail != null) _ghostTrail.IsEmitting = false;
-                    float speed = _moveSpeed * (_isBerserk ? 1.25f : 1.0f) * (_rushTimer > 0f ? _rushSpeed : 1f);
+                    float speed = _moveSpeed * (_isBerserk ? 1.25f : 1.0f) * (_rushTimer > 0f ? _rushSpeed : 1f) * GroundMovementMultiplier;
                     transform.position = BattleLane.Position(myPos.x + Mathf.Sign(toTarget) * Mathf.Min(dist - _combat.AttackRange, speed * dt));
                 }
             }
@@ -375,7 +394,9 @@ namespace BerserkIdle.Combat
         private void ExecuteAttack()
         {
             float atkSpeedMult = AttackSpeedMultiplier;
-            _combat.ResetCooldown(atkSpeedMult);
+            float groundSpeed = StageManager.Instance != null && StageManager.Instance.CurrentBoss != null
+                ? StageManager.Instance.CurrentBoss.GroundAttackSpeedMultiplier(transform.position) : 1f;
+            _combat.ResetCooldown(atkSpeedMult / groundSpeed);
 
             _attackDuration = 0.35f / atkSpeedMult;
             _attackTimer = _attackDuration;

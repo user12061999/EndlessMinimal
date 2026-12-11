@@ -40,6 +40,8 @@ namespace BerserkIdle.UI
         private bool _enrageShown;
         private bool _windupShown;
         private int _observedInterrupts;
+        private int _observedImpacts;
+        private Color _bossNameColor;
         private ButtonTone _autoButtonTone = ButtonTone.Disabled;
         private ButtonTone _challengeButtonTone = ButtonTone.Disabled;
 
@@ -47,6 +49,7 @@ namespace BerserkIdle.UI
         {
             _stage = StageManager.Instance;
             _hero = FindObjectOfType<HeroController>();
+            if (_bossNameText != null) _bossNameColor = _bossNameText.color;
             var sm = _stage;
             if (sm != null)
             {
@@ -112,12 +115,20 @@ namespace BerserkIdle.UI
                 if (_trackedBoss != null && !_trackedBoss.IsDead)
                 {
                     if (_trackedBoss.IsWindingUp && !_windupShown)
-                        ShowMessage("GROUND SLAM! Tap DODGE on Journey or use a stun skill to interrupt.", new Color(1f, 0.55f, 0.3f));
+                        ShowMessage(_trackedBoss.HeavyAttackName + "! Tap DODGE on Journey or use a stun to interrupt.", new Color(1f, 0.55f, 0.3f));
                     _windupShown = _trackedBoss.IsWindingUp;
                     if (_trackedBoss.InterruptCount > _observedInterrupts)
                     {
                         _observedInterrupts = _trackedBoss.InterruptCount;
                         ShowMessage("INTERRUPTED! Boss takes 35% more damage for 3s.", new Color(1f, 0.85f, 0.3f));
+                    }
+                    if (_trackedBoss.HeavyAttacksExecuted > _observedImpacts)
+                    {
+                        _observedImpacts = _trackedBoss.HeavyAttacksExecuted;
+                        bool hit = _trackedBoss.LastHeavyAttackHitHero;
+                        ShowMessage(hit ? _trackedBoss.HeavyAttackName + " HIT · Dodge earlier or interrupt the next warning."
+                            : _trackedBoss.HasGroundHazard ? "SLAM MISSED · Stay clear of the ground effect or dispel it with a stun."
+                            : "SLAM MISSED · The boss is recovering. Close in and strike!", hit ? new Color(1f, 0.55f, 0.3f) : CasualUI.Mint);
                     }
                     if (_trackedBoss.IsEnraged && !_enrageShown)
                     {
@@ -126,8 +137,11 @@ namespace BerserkIdle.UI
                     }
                     if (_bossNameText != null)
                     {
-                        string identity = $"STAGE {sm.CurrentStage} BOSS · {BossTraits.Name(_trackedBoss.Trait)}";
-                        _bossNameText.text = _trackedBoss.IsWindingUp ? $"GROUND SLAM {_trackedBoss.WindupRemaining:F1}s — TARGET LOCKED"
+                        _bossNameText.color = _trackedBoss.IsPerfectDodgeWindow ? CasualUI.Gold : _bossNameColor;
+                        string identity = _trackedBoss.BossName + (_trackedBoss.Trait != BossTrait.None ? " · " + BossTraits.Name(_trackedBoss.Trait) : "");
+                        _bossNameText.text = _trackedBoss.IsPerfectDodgeWindow ? $"{_trackedBoss.HeavyAttackName} {_trackedBoss.WindupRemaining:F1}s · PERFECT DODGE!"
+                            : _trackedBoss.IsWindingUp ? $"{_trackedBoss.HeavyAttackName} {_trackedBoss.WindupRemaining:F1}s — TARGET LOCKED"
+                            : _trackedBoss.HasGroundHazard ? identity + $" · {_trackedBoss.RegionalBoss.HazardName} {_trackedBoss.HazardRemaining:F1}s"
                             : _trackedBoss.VulnerabilityRemaining > 0f ? identity + $" · EXPOSED +{_trackedBoss.VulnerabilityBonus:P0}"
                             : _trackedBoss.SlamHealRemaining > 0f ? identity + " · BLOOD DRAIN"
                             : _trackedBoss.IsEnraged ? identity + " · ENRAGED!"
@@ -154,8 +168,9 @@ namespace BerserkIdle.UI
                     && _stage.CurrentStage > stats.HighestClearedStage;
                 string loot = milestone ? " · " + BerserkIdle.Equipment.BossMilestoneLoot.Quality(_stage.CurrentStage).ToString().ToUpperInvariant() + " GEAR" : "";
                 var trait = _stage != null ? BossTraits.AtStage(_stage.CurrentStage) : BossTrait.None;
-                string preview = trait != BossTrait.None ? " · " + BossTraits.Name(trait) : "";
-                _waveProgressText.text = current >= target ? "BOSS READY" + preview + loot + " — YOU CAN KEEP FARMING" : $"MONSTERS: {current} / {target}" + preview + loot;
+                string preview = " · " + RegionalBosses.AtStage(_stage != null ? _stage.CurrentStage : 1).Name
+                    + (trait != BossTrait.None ? " · " + BossTraits.Name(trait) : "");
+                _waveProgressText.text = current >= target ? "BOSS READY" + preview + loot : $"MONSTERS: {current} / {target}" + preview + loot;
             }
             RefreshControls();
             if (_waveProgressBar != null && target > 0)
@@ -170,16 +185,20 @@ namespace BerserkIdle.UI
             _enrageShown = false;
             _windupShown = false;
             _observedInterrupts = 0;
+            _observedImpacts = 0;
 
             if (_waveProgressPanel != null) _waveProgressPanel.SetActive(false);
             if (_bossPanel != null) _bossPanel.SetActive(true);
 
             if (_bossNameText != null)
             {
-                _bossNameText.text = $"STAGE {stage} BOSS · {BossTraits.Name(boss != null ? boss.Trait : BossTrait.None)}";
+                _bossNameText.color = _bossNameColor;
+                _bossNameText.text = boss != null ? boss.BossName + (boss.Trait != BossTrait.None ? " · " + BossTraits.Name(boss.Trait) : "") : $"STAGE {stage} BOSS";
             }
             var trait = boss != null ? boss.Trait : BossTrait.None;
-            ShowMessage($"STAGE {stage} BOSS APPEARS!" + (trait != BossTrait.None ? "\n" + BossTraits.Hint(trait) : ""), new Color(1f, 0.75f, 0.25f));
+            ShowMessage((boss != null ? boss.BossName : $"STAGE {stage} BOSS") + " APPEARS!\n"
+                + (boss != null && boss.RegionalBoss.HazardDuration > 0f ? boss.RegionalBoss.Hint
+                    : trait != BossTrait.None ? BossTraits.Hint(trait) : RegionalBosses.AtStage(stage).Hint), new Color(1f, 0.75f, 0.25f));
             RefreshControls();
         }
 

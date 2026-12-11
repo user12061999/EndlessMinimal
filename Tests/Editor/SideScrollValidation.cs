@@ -107,11 +107,15 @@ public static class SideScrollValidation
         Check(ExpeditionRegions.RegionIndex(1) == 0 && ExpeditionRegions.RegionIndex(10) == 0
             && ExpeditionRegions.RegionIndex(11) == 1 && ExpeditionRegions.RegionIndex(20) == 1
             && ExpeditionRegions.RegionIndex(21) == 2 && ExpeditionRegions.RegionIndex(30) == 2
-            && ExpeditionRegions.RegionIndex(31) == 0,
-            "Regions change every ten stages and repeat after the third region");
+            && ExpeditionRegions.RegionIndex(31) == 3 && ExpeditionRegions.RegionIndex(40) == 3
+            && ExpeditionRegions.RegionIndex(41) == 4 && ExpeditionRegions.RegionIndex(50) == 4
+            && ExpeditionRegions.RegionIndex(51) == 0,
+            "Regions change every ten stages and repeat after all five regions");
         Check(ExpeditionRegions.StageTitle(0) == "STAGE 1 — FRONTIER FOREST"
             && ExpeditionRegions.StageTitle(11) == "STAGE 11 — DUSK FOREST"
-            && ExpeditionRegions.StageTitle(21) == "STAGE 21 — FROSTLANDS",
+            && ExpeditionRegions.StageTitle(21) == "STAGE 21 — FROSTLANDS"
+            && ExpeditionRegions.StageTitle(31) == "STAGE 31 — ASHEN BADLANDS"
+            && ExpeditionRegions.StageTitle(41) == "STAGE 41 — SUNKEN RUINS",
             "Region titles describe the actual stage with a valid fallback");
 
         stage.LoadProgress(11, 0, false);
@@ -123,7 +127,13 @@ public static class SideScrollValidation
         world.EnsureEnvironment();
         CheckRegion(world, 21, "Recycled scenery keeps its region after scrolling and repeated setup");
         stage.LoadProgress(31, 0, false);
-        CheckRegion(world, 31, "Returning to the first region restores its original palette");
+        CheckRegion(world, 31, "Ashen Badlands uses its own four-layer landscape");
+        stage.LoadProgress(41, 0, false);
+        CheckRegion(world, 41, "Sunken Ruins uses its own four-layer landscape");
+        world.UpdateLayers(60000f);
+        CheckRegion(world, 41, "The new region survives long-distance tile recycling");
+        stage.LoadProgress(51, 0, false);
+        CheckRegion(world, 51, "Returning to the first region restores its original palette");
         Check(world.GetComponentsInChildren<SpriteRenderer>().Length == sceneryCount,
             "Region transitions reuse the existing scenery tiles");
     }

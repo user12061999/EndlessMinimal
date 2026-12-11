@@ -141,11 +141,101 @@ public static class DodgeValidation
                 "A dead hero remains stationary and retains the cooldown");
             Call(_hero, "Respawn");
             Check(!_hero.CanDodge && _hero.DodgeRemaining > 0, "Respawning does not reset dodge or create a warning to evade");
+            ValidatePerfectDodges();
             save.DeleteSave();
-            Debug.Log($"DODGE VALIDATION PASSED: {_assertions} assertions; manual backstep, real impact avoidance, sword counterattacks and expiry, hold/recovery, cooldowns, interruptions, retreat and death.");
+            Debug.Log($"DODGE VALIDATION PASSED: {_assertions} assertions; normal/perfect timing, real impact avoidance, single-use sword counterattacks, late hits, enrage, interruptions, cooldowns, retreat and death.");
             EditorApplication.Exit(0);
         }
         catch (Exception ex) { Debug.LogException(ex); EditorApplication.Exit(1); }
+    }
+
+    private static void ValidatePerfectDodges()
+    {
+        var combat = _hero.GetComponent<HeroCombat>();
+        _hero.ConfigureVitals(10000, 0, 1);
+        _hero.Heal(_hero.MaxHp);
+        Set(_hero, "_protectionTimer", 0f);
+        Set(_hero, "_regenerationPerSecond", 0f);
+        combat.ConfigureStats(10, 0, 1.5f, 1, 1, 0);
+        float[] timings = { 0.501f, 0.5f, 0.25f, 0.5f };
+        for (int i = 0; i < timings.Length; i++)
+        {
+            Set(_hero, "_dodgeCooldown", 0f);
+            var boss = StartBoss();
+            boss.InitializeStats(10000, 10, 0);
+            if (i == 3) boss.TakeDamage(7000, false, Vector2.zero);
+            BeginHeavy(boss);
+            Check(Mathf.Abs(boss.ActiveWindupDuration - (i == 3 ? 1.1f : 1.6f)) < 0.0001f,
+                "The timing meter uses the actual normal or enraged warning duration");
+            boss.CentralizedUpdate(boss.WindupRemaining - timings[i], _hero.transform.position);
+            bool perfect = i > 0;
+            Check(boss.IsPerfectDodgeWindow == perfect,
+                "The gold window begins at 0.5 seconds, with a normal dodge immediately before it");
+            Check(_hero.TryDodge(), "A real warning permits the timed manual dodge");
+            _hero.Tick(HeroController.DodgeDuration);
+            var health = _hero.CurrentHp;
+            boss.CentralizedUpdate(boss.WindupRemaining + 0.01f, _hero.transform.position);
+            _hero.Tick(0.01f);
+            Check(_hero.CurrentHp == health && boss.HeavyAttacksExecuted == 1 && !boss.LastHeavyAttackHitHero,
+                "Normal and enraged timed dodges must actually escape the locked impact");
+            Check(combat.IsPerfectCounterattack == perfect && combat.CounterattackRemaining == HeroCombat.CounterattackDuration,
+                "Only a successful dodge started inside the gold window earns a perfect counterattack");
+            boss.transform.position = BattleLane.Position(_hero.transform.position.x + 10);
+            Check(combat.ExecuteCleave(Vector2.right, false, 0, out _) == 0 && combat.CounterattackRemaining > 0,
+                "Missing a sword swing preserves the earned counterattack tier");
+            boss.transform.position = BattleLane.Position(_hero.transform.position.x + 1);
+            var hp = boss.CurrentHp;
+            combat.DealDamage(boss, 10, false, Vector2.zero);
+            Check(Math.Abs((double)(hp - boss.CurrentHp) - 10) < 0.001 && combat.CounterattackRemaining > 0,
+                "Skill-style damage keeps its normal power and does not consume either counterattack tier");
+            hp = boss.CurrentHp;
+            combat.ExecuteCleave(Vector2.right, false, 0, out _);
+            Check(Math.Abs((double)(hp - boss.CurrentHp) - (perfect ? 20 : 15)) < 0.001
+                && combat.CounterattackRemaining == 0 && !combat.IsPerfectCounterattack && combat.ActiveCounterattackMultiplier == 1,
+                "The actual sword hit receives exactly +50% or +100%, then consumes the bonus");
+        }
+
+        Set(_hero, "_dodgeCooldown", 0f);
+        var changingBoss = StartBoss();
+        changingBoss.InitializeStats(10000, 10, 0);
+        BeginHeavy(changingBoss);
+        changingBoss.CentralizedUpdate(0.2f, _hero.transform.position);
+        float remaining = changingBoss.WindupRemaining;
+        changingBoss.TakeDamage(7000, false, Vector2.zero);
+        Check(changingBoss.IsEnraged && Mathf.Abs(changingBoss.ActiveWindupDuration - 1.6f) < 0.0001f
+            && changingBoss.WindupRemaining == remaining,
+            "Enraging during a charge cannot resize its timing track or change an already committed impact time");
+        Check(_hero.TryDodge(), "An early dodge can begin before the gold window");
+        _hero.Tick(HeroController.DodgeDuration);
+        changingBoss.CentralizedUpdate(remaining + 0.01f, _hero.transform.position);
+        _hero.Tick(0.01f);
+        Check(combat.CounterattackRemaining > 0 && !combat.IsPerfectCounterattack,
+            "Waiting safely through the gold window cannot upgrade an earlier dodge to perfect");
+
+        Set(_hero, "_dodgeCooldown", 0f);
+        var lateBoss = StartBoss();
+        lateBoss.InitializeStats(10000, 10, 0);
+        BeginHeavy(lateBoss);
+        lateBoss.CentralizedUpdate(lateBoss.WindupRemaining - 0.03f, _hero.transform.position);
+        Check(_hero.TryDodge(), "A last-moment dodge may start but grants no invulnerability");
+        _hero.Tick(0.01f);
+        var beforeLateHit = _hero.CurrentHp;
+        lateBoss.CentralizedUpdate(0.04f, _hero.transform.position);
+        _hero.Tick(HeroController.DodgeDuration);
+        _hero.Tick(0.01f);
+        Check(lateBoss.LastHeavyAttackHitHero && _hero.CurrentHp < beforeLateHit && combat.CounterattackRemaining == 0,
+            "A dodge started too late takes the real impact and cannot grant a perfect reward");
+
+        Set(_hero, "_dodgeCooldown", 0f);
+        var interruptedBoss = StartBoss();
+        BeginHeavy(interruptedBoss);
+        interruptedBoss.CentralizedUpdate(interruptedBoss.WindupRemaining - 0.3f, _hero.transform.position);
+        _hero.TryDodge();
+        _hero.Tick(HeroController.DodgeDuration);
+        interruptedBoss.Stun(2);
+        _hero.Tick(0.01f);
+        Check(!interruptedBoss.IsPerfectDodgeWindow && combat.CounterattackRemaining == 0,
+            "An interrupted gold-window warning cannot pay a perfect counterattack without an impact");
     }
 
     private static EnemyController StartBoss()

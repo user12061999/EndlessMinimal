@@ -3,6 +3,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 using BerserkIdle.Stats;
+using BerserkIdle.Combat;
 
 namespace BerserkIdle.UI
 {
@@ -45,9 +46,13 @@ namespace BerserkIdle.UI
         private Button _tabPartyBtn;
         private GameObject _goalsPanel;
         private Button _tabGoalsBtn;
+        private Button _settingsButton;
+        private AudioSettingsPanelUI _audioSettingsPanel;
         private StatManager _subscribedStats;
         private int _goalBadgeCount = -1;
         public NavTab CurrentTab => _currentTab;
+        public Button SettingsButton => _settingsButton;
+        public AudioSettingsPanelUI AudioSettingsPanel => _audioSettingsPanel;
 
         [Header("Tab Sprites")]
         [SerializeField] private Sprite _activeTabSprite;
@@ -66,6 +71,9 @@ namespace BerserkIdle.UI
             // Preserve room for the fixed-height header, Journey and bottom controls in short Game views.
             if (scaler != null && scaler.uiScaleMode == CanvasScaler.ScaleMode.ScaleWithScreenSize)
                 scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+            var audio = new GameObject("Combat Audio");
+            audio.transform.SetParent(transform, false);
+            audio.AddComponent<AudioManager>();
             EnsureRuntimeTabs();
             var feedback = new GameObject("BattleFeedback", typeof(RectTransform));
             feedback.layer = gameObject.layer;
@@ -137,6 +145,12 @@ namespace BerserkIdle.UI
             _tabGoalsBtn.name = "TabGoals";
             _tabGoalsBtn.onClick.RemoveAllListeners();
             _tabGoalsBtn.onClick.AddListener(() => SwitchTab(NavTab.Goals));
+            _audioSettingsPanel = new GameObject("AudioSettingsPanel", typeof(RectTransform)).AddComponent<AudioSettingsPanelUI>();
+            _audioSettingsPanel.gameObject.layer = gameObject.layer;
+            _audioSettingsPanel.transform.SetParent(transform, false);
+            _audioSettingsPanel.Build(text.font, _tabTrainingBtn.GetComponent<Image>().sprite, CloseAudioSettings);
+            var header = FindObjectOfType<TopHeaderUI>();
+            if (header != null) _settingsButton = header.AddSettingsButton(OpenAudioSettings);
             Button[] buttons = { _tabTrainingBtn, _tabInventoryBtn, _tabGachaBtn, _tabPartyBtn, _tabGoalsBtn };
             string[] names = { "TRAINING", "EQUIPMENT", "SUMMON", "PARTY", "GOALS" };
             for (int i = 0; i < buttons.Length; i++)
@@ -160,6 +174,13 @@ namespace BerserkIdle.UI
                 label.fontSizeMax = 26;
                 label.raycastTarget = false;
             }
+        }
+
+        public void OpenAudioSettings() => _audioSettingsPanel?.Show();
+
+        private void CloseAudioSettings()
+        {
+            if (_settingsButton != null) _settingsButton.Select();
         }
 
         public void SwitchTab(NavTab tab)

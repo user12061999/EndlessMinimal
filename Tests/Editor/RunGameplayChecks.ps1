@@ -25,8 +25,8 @@ if ([string]::IsNullOrWhiteSpace($product) -or $product -eq $sourceProduct) {
 $validationAssets = Join-Path $ValidationRoot 'Assets'
 Get-ChildItem -LiteralPath (Join-Path $projectRoot 'Assets') | Copy-Item -Destination $validationAssets -Recurse -Force
 Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.cs' | Copy-Item -Destination (Join-Path $validationAssets 'Editor') -Force
-$steps = @('CombatSceneValidation', 'GameplayValidation', 'CombatDepthValidation', 'SideScrollValidation',
-    'PartyValidation', 'GoalsValidation', 'EquipmentEnhancementValidation', 'WeaponQualityValidation', 'AdventureFlowValidation', 'TrainingAutomationValidation', 'BossLootValidation', 'DodgeValidation', 'EquipmentLoadoutValidation', 'SkillTrainingValidation', 'EquipmentSearchValidation', 'BossTraitValidation', 'CombatCaptureValidation', 'CombatPlayValidation')
+$steps = @('CombatSceneValidation', 'GameplayValidation', 'EconomyValidation', 'CombatDepthValidation', 'SideScrollValidation', 'RegionalEnemyValidation', 'RegionalBossValidation', 'AudioSettingsValidation',
+    'PartyValidation', 'GoalsValidation', 'EquipmentEnhancementValidation', 'WeaponQualityValidation', 'AdventureFlowValidation', 'TrainingAutomationValidation', 'BossLootValidation', 'DodgeValidation', 'EquipmentLoadoutValidation', 'SkillTrainingValidation', 'SkillAutomationValidation', 'EquipmentSearchValidation', 'BossTraitValidation', 'EconomyPacingValidation', 'CombatCaptureValidation', 'CombatPlayValidation')
 if ($Build) { $steps += 'CombatBuildValidation' }
 foreach ($step in $steps) {
     $log = Join-Path $ValidationRoot "$step.log"
@@ -37,6 +37,7 @@ foreach ($step in $steps) {
     $unityProcess = Start-Process -FilePath $UnityPath -ArgumentList $arguments -PassThru
     # Unity helper processes can outlive the editor; wait only for the editor itself.
     $unityProcess.WaitForExit()
+    $unityProcess.Refresh()
     if ($unityProcess.ExitCode -ne 0) { throw "$step failed. See $log" }
     $passed = @(Select-String -LiteralPath $log -Pattern 'VALIDATION PASSED:')
     if ($passed.Count -eq 0) { throw "$step did not report a successful validation. See $log" }
